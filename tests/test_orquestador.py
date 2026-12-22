@@ -1,0 +1,121 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphRecursionError
+from langchain_core.runnables import RunnableLambda
+
+from agents.analyst_agent import analizar
+from graph import construir, config, entrada
+from state import Consulta, Decision
+from tools.analysis import dos_decimales
+
+pytestmark = pytest.mark.asyncio
+
+
+@pytest.mark.parametrize("pregunta,total,media,porcentaje,ids", [
+    ("Informe de Ana López", 14500, 4833.33, 48.28, [1003, 1005, 1002]),
+    ("Carlos García", 140000, 70000, 67.86, [1004, 1007]),
+    ("cliente 104", 30000, 30000, 100, [1006]),
+    ("Lucía Fernández", 0, None, None, []),
+    ("Cliente 101", 7600, 7600, 100, [1001]),
+])
+async def test_metricas(pregunta, total, media, porcentaje, ids):
+    r = await construir().ainvoke(entrada(pregunta))
+    assert r["validado"]
+    m = r["analisis"]
+    assert (m["total"], m["promedio"], m["porcentaje"], m["ids"]) == (total, media, porcentaje, ids)
+
+
+@pytest.mark.parametrize("pregunta,esperado", [
+    ("García", "Marta García"), ("cliente 999", "no existe"),
+    ("Ana López cliente 103", "no coinciden"), ("Hola", "nombre o el ID"),
+    ("¿Y el promedio?", "nombre o el ID"),
+])
+async def test_pedir_aclaracion(pregunta, esperado):
+    r = await construir().ainvoke(entrada(pregunta))
+    assert esperado in r["respuesta"]
+    assert not r["analisis"] and not r["validado"]
+
+
+async def test_necesita_detalle():
+    pasos = [p async for p in construir().astream(
+        entrada("Producto más caro del último pedido de Ana López"), stream_mode="updates")]
+    assert [next(iter(p)) for p in pasos] == [
+        "supervisor", "investigador", "supervisor", "analista", "supervisor",
+        "investigador", "supervisor", "analista", "supervisor", "validar", "supervisor", "sintesis"]
+    assert "Teclado mecánico" in pasos[-1]["sintesis"]["respuesta"]
+
+
+async def test_corrige_error_del_analista():
+    async def fallo_unico(s, planificador=None):
+        salida = await analizar(s)
+        if not s["correccion"]:
+            salida["analisis"]["total"] += 15000
+        return salida
+    r = await construir(analista=fallo_unico).ainvoke(entrada("Carlos García"))
+    assert r["pasos"] == 6 and r["analisis"]["total"] == 140000 and r["validado"]
+
+
+async def test_corta_si_el_error_persiste():
+    async def fallo(s, planificador=None):
+        salida = await analizar(s)
+        salida["analisis"]["total"] = 1
+        return salida
+    r = await construir(analista=fallo).ainvoke(entrada("Ana López"))
+    assert not r["validado"] and "No pude verificar" in r["respuesta"]
+
+
+async def test_no_mezcla_clientes():
+    app = construir(memoria=InMemorySaver())
+    await app.ainvoke(entrada("Carlos García"), config("x"))
+    assert "Carlos García" in (await app.ainvoke(entrada("¿Y su último pedido?"), config("x")))["respuesta"]
+    assert not (await app.ainvoke(entrada("¿Y su último pedido?"), config("y")))["validado"]
+
+
+async def test_recuperar_tras_corte():
+    app = construir(memoria=InMemorySaver())
+    with pytest.raises(GraphRecursionError):
+        await app.ainvoke(entrada("Ana"), {**config("x"), "recursion_limit": 2})
+    r = await app.ainvoke(entrada("Carlos"), config("x"))
+    assert r["validado"] and r["analisis"]["total"] == 140000
+    assert [m.type for m in r["messages"]] == ["human", "ai"]
+
+
+async def test_modelo_estructurado_no_puede_saltar_validacion():
+    class Simulado:
+        def with_structured_output(self, esquema):
+            def responder(mensajes):
+                if esquema is Decision:
+                    return Decision(siguiente="finalizar")
+                if esquema is Consulta:
+                    return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=False)
+                return esquema(operacion="resumen")
+            return RunnableLambda(responder)
+    r = await construir(Simulado()).ainvoke(entrada("cliente 102"))
+    assert r["pasos"] == 4 and r["validado"]
+
+
+async def test_procesos_independientes(tmp_path):
+    env = {**os.environ, "MEMORIA_DB": str(tmp_path / "hilo.db"),
+           "TIENDA_DB": str(tmp_path / "tienda.db"), "PYTHONUTF8": "1"}
+    def consultar(pregunta):
+        return subprocess.check_output([sys.executable, "main.py", pregunta, "--modo", "local",
+                                        "--thread", "persistencia"], cwd=Path(__file__).parents[1],
+                                       env=env, encoding="utf-8")
+    assert "Ana López" in consultar("Cliente 102")
+    assert "Teclado" in consultar("¿Y el producto más caro del último pedido?")
+
+
+async def test_divisor_cero():
+    assert dos_decimales(0, 0) is None
+
+
+async def test_demo_ambiguedad(capsys):
+    from demo import mostrar
+    eventos = await mostrar("¿Cuánto pidió García?")
+    assert "analista" not in eventos
+    assert "Marta García" in capsys.readouterr().out
