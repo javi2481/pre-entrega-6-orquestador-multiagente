@@ -8,7 +8,7 @@ En la [PE5](https://github.com/javi2481/pre-entrega-5-agente-langgraph) un agent
 
 El primer resumen trae importes por pedido. Para responder qué producto costó más, el investigador vuelve a SQLite y busca los artículos del pedido 1003. El resultado es un teclado mecánico de **$5.500** y un promedio de **$4.833,33** entre tres pedidos.
 
-[Ver la demo ejecutada](notebooks/demo.ipynb) · [Comprobar la memoria en dos procesos](traces/dos_procesos.txt) · [Decisiones de las entregas anteriores](docs/recorrido.md)
+[Ver la demo ejecutada](notebooks/demo.ipynb) · [Comprobar la memoria en dos procesos](traces/dos_procesos.txt) · [La misma prueba con OpenAI](traces/dos_procesos_openai.txt) · [Decisiones de las entregas anteriores](docs/recorrido.md)
 
 ## Probar en cinco minutos
 
@@ -74,7 +74,7 @@ Los datos de la tienda son ficticios. El total suma pedidos no cancelados, inclu
 | Lucía Fernández | Sin promedio ni porcentaje |
 | Cliente 999 | Explica que el cliente no existe |
 
-El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. El camino con proveedor está preparado para credenciales externas. La evidencia incluida se obtuvo sin consumir una API comercial.
+El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. Las salidas del notebook y `traces/dos_procesos.txt` se obtuvieron en modo local. `traces/dos_procesos_openai.txt` es una corrida real con `gpt-4o-mini` en dos procesos separados, con el mismo hilo. En ella el supervisor descartó una propuesta del modelo (`aclarar`) por faltar un control, como está previsto. Es una corrida por escenario, no una medición estadística.
 
 ## Verificación manual con OpenAI en GitHub
 
