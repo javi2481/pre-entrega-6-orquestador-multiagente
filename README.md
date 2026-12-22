@@ -75,3 +75,9 @@ Los datos de la tienda son ficticios. El total suma pedidos no cancelados, inclu
 | Cliente 999 | Explica que el cliente no existe |
 
 El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. El camino con proveedor está preparado para credenciales externas. La evidencia incluida se obtuvo sin consumir una API comercial.
+
+## Verificación manual con OpenAI en GitHub
+
+El propietario puede abrir [Actions → Verificar con OpenAI](https://github.com/javi2481/pre-entrega-6-orquestador-multiagente/actions/workflows/openai.yml) y ejecutar **Run workflow** sobre `main`. La prueba realiza una consulta de ejemplo y comprueba el total y el promedio del cliente ficticio 102. Una consulta puede generar varias llamadas facturables al modelo.
+
+La clave se configura en **Settings → Secrets and variables → Actions → New repository secret** con el nombre `OPENAI_API_KEY`. El modelo predeterminado es `gpt-6-luna` y se puede cambiar con la variable de repositorio `OPENAI_MODEL`. Solo el paso manual de prueba recibe la clave. Los tests de cada push y pull request funcionan sin ella. Para una copia local se usa el archivo privado `.env`.
