@@ -29,7 +29,7 @@ El primer arranque crea una tienda de ejemplo en `data/tienda.db`. La memoria qu
 
 ### Dos formas de tomar decisiones
 
-- **Con LLM.** Copiá `.env.example` a `.env`. Elegí `LLM_PROVIDER=openai` y completá `OPENAI_MODEL` y `OPENAI_API_KEY`, o usá `anthropic` y las dos variables equivalentes. Elegí un modelo con salida estructurada. Ejecutá `python main.py "Informe del cliente 102" --modo openai`. En el notebook cambiá la variable `modo`. El supervisor elige una ruta tipada, el investigador extrae la consulta y el analista solicita el detalle o el resumen. Cada rol recibe su propio prompt y solo los datos que necesita. Se reintenta una vez ante errores transitorios o de formato. Las llamadas externas pueden generar costos.
+- **Con LLM.** Copiá `.env.example` a `.env`. Elegí `LLM_PROVIDER=openai` y completá `OPENAI_MODEL` y `OPENAI_API_KEY`, o usá `anthropic` y las dos variables equivalentes. Elegí un modelo con salida estructurada. Ejecutá `python main.py "Informe del cliente 102" --modo openai`. En el notebook cambiá la variable `modo`. El supervisor elige entre las rutas permitidas y justifica su elección. El investigador extrae la consulta y el analista solicita el detalle o el resumen. Cada rol recibe su propio prompt y solo los datos que necesita. Se probó con `gpt-4o-mini`, que alcanza para estas decisiones. Se reintenta una vez ante errores transitorios o de formato. Las llamadas externas pueden generar costos.
 - **Local, por defecto.** Reglas explícitas sustituyen las decisiones del modelo. Se ejecutan el mismo StateGraph, el acceso a SQLite, las herramientas, la memoria y las validaciones. Este modo permite reproducir las pruebas sin credenciales. Reconoce nombres del ejemplo, ID de cliente y algunas continuaciones. El alcance es un cliente por consulta, resumen de pedidos y producto más caro del último pedido válido. No interpreta comparaciones arbitrarias ni períodos.
 
 ## Cómo se delega
@@ -47,7 +47,7 @@ flowchart TD
     F --> E([Fin])
 ```
 
-Elegí la jerarquía porque el cálculo depende de los pedidos recuperados y necesito un punto de control antes de responder. Cada especialista devuelve solo su parte del estado. El supervisor usa `with_structured_output(Decision)` y la función de enrutamiento devuelve un `Literal`. Las rutas permitidas cambian con el avance. El supervisor puede ordenar un nuevo cálculo, pero nunca publicar importes sin validación.
+Elegí la jerarquía porque el cálculo depende de los pedidos recuperados y necesito un punto de control antes de responder. Cada especialista devuelve solo su parte del estado. El supervisor usa `with_structured_output(Decision)`, que devuelve la ruta y una frase que la justifica, y la función de enrutamiento devuelve un `Literal`. En cada paso el código calcula las rutas permitidas y solo consulta al modelo cuando hay más de una. Las decisiones del modelo son dos. Antes de calcular, puede pedir ya el detalle de artículos al investigador o dejar que el analista lo pida. Después de validar, elige entre finalizar, aclarar o pedir ese detalle si el extractor no lo detectó. Con `aclarar` el informe validado se muestra igual, así que un error del modelo no pierde datos. Una ruta fuera del conjunto permitido se descarta. Nunca se publican importes sin validación.
 
 | Responsabilidad | Código | Cómo comprobarla |
 |---|---|---|
@@ -74,7 +74,7 @@ Los datos de la tienda son ficticios. El total suma pedidos no cancelados, inclu
 | Lucía Fernández | Sin promedio ni porcentaje |
 | Cliente 999 | Explica que el cliente no existe |
 
-El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. Las salidas del notebook y `traces/dos_procesos.txt` se obtuvieron en modo local. `traces/dos_procesos_openai.txt` es una corrida real con `gpt-4o-mini` en dos procesos separados, con el mismo hilo. En ella el supervisor descartó una propuesta del modelo (`aclarar`) por faltar un control, como está previsto. Es una corrida por escenario, no una medición estadística.
+El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. Las salidas del notebook y `traces/dos_procesos.txt` se obtuvieron en modo local. `traces/dos_procesos_openai.txt` es una corrida real con `gpt-4o-mini` en dos procesos separados, con el mismo hilo. En ella el supervisor explica cada decisión del modelo. Por ejemplo, pide el detalle de artículos antes de calcular y cierra cuando el informe ya incluye lo preguntado. Es una corrida por escenario, no una medición estadística.
 
 ## Verificación manual con OpenAI en GitHub
 

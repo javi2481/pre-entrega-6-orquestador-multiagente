@@ -1,3 +1,4 @@
+import ast
 import os
 import subprocess
 import sys
@@ -90,7 +91,7 @@ async def test_modelo_estructurado_no_puede_saltar_validacion():
         def with_structured_output(self, esquema):
             def responder(mensajes):
                 if esquema is Decision:
-                    return Decision(siguiente="finalizar")
+                    return Decision(siguiente="finalizar", razon="prueba")
                 if esquema is Consulta:
                     return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=False)
                 return esquema(operacion="resumen")
@@ -157,6 +158,74 @@ async def test_contribuciones_se_reinician_en_cada_turno():
     await app.ainvoke(entrada("Carlos García"), config("c"))
     r = await app.ainvoke(entrada("cliente 999"), config("c"))
     assert [c["agente"] for c in r["contribuciones"]] == ["supervisor", "investigador", "supervisor", "sintesis"]
+
+
+def modelo_que_decide(elige, producto=False):
+    """SIMULACIÓN: un LLM falso. `elige(situacion)` decide la ruta cuando el supervisor consulta."""
+    class Falso:
+        def with_structured_output(self, esquema):
+            def responder(mensajes):
+                if esquema is Decision:
+                    situacion = ast.literal_eval(mensajes[1][1])
+                    ruta, razon = elige(situacion)
+                    return Decision(siguiente=ruta, razon=razon)
+                if esquema is Consulta:
+                    return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=producto)
+                return esquema(operacion="pedir_detalle" if producto else "resumen")
+            return RunnableLambda(responder)
+    return Falso()
+
+
+async def nodos_de(pregunta, modelo):
+    return [next(iter(p)) async for p in construir(modelo).astream(entrada(pregunta), stream_mode="updates")]
+
+
+async def test_el_llm_solo_se_consulta_cuando_hay_una_decision_real():
+    consultas = []
+    def elige(s):
+        consultas.append(s["rutas_permitidas"])
+        return s["rutas_permitidas"][0], "ok"
+    await construir(modelo_que_decide(elige)).ainvoke(entrada("cliente 102"))
+    assert consultas == [["finalizar", "aclarar", "investigador"]]
+
+
+async def test_el_llm_decide_aclarar_aunque_el_informe_este_validado():
+    razon = "El informe no incluye el email del cliente."
+    r = await construir(modelo_que_decide(lambda s: ("aclarar", razon) if s["informe_validado"]
+                                          else (s["rutas_permitidas"][0], "ok"))
+                        ).ainvoke(entrada("cliente 102"))
+    # Se avisa lo que falta y se informa igual lo validado: un aclarar de más no pierde datos.
+    assert r["respuesta"].startswith(razon) and "Total: $14.500,00" in r["respuesta"] and r["validado"]
+
+
+async def test_el_llm_pide_refinar_con_el_detalle_tras_validar():
+    def elige(s):
+        if s["informe_validado"] and "investigador" in s["rutas_permitidas"]:
+            return "investigador", "El usuario pidió un artículo y falta el detalle."
+        return s["rutas_permitidas"][0], "ok"
+    modelo = modelo_que_decide(elige)
+    nodos = await nodos_de("cliente 102", modelo)
+    assert nodos.count("investigador") == 2 and nodos[-1] == "sintesis"
+    r = await construir(modelo).ainvoke(entrada("cliente 102"))
+    assert r["validado"] and r["analisis"]["producto"] == "Teclado mecánico"
+
+
+async def test_el_llm_adelanta_el_detalle_y_evita_un_paso_del_analista():
+    def elige(s):
+        if not s["informe_validado"] and "investigador" in s["rutas_permitidas"]:
+            return "investigador", "Necesito los artículos antes de calcular."
+        return s["rutas_permitidas"][0], "ok"
+    nodos = await nodos_de("producto más caro del cliente 102", modelo_que_decide(elige, producto=True))
+    # En modo local son 12 nodos porque el analista tiene que pedir el detalle. Acá el LLM lo adelanta.
+    assert nodos == ["supervisor", "investigador", "supervisor", "investigador", "supervisor",
+                     "analista", "supervisor", "validar", "supervisor", "sintesis"]
+
+
+async def test_una_ruta_no_permitida_del_llm_se_descarta():
+    modelo = modelo_que_decide(lambda s: ("finalizar", "quiero terminar ya"), producto=True)
+    r = await construir(modelo).ainvoke(entrada("producto más caro del cliente 102"))
+    assert r["validado"] and r["analisis"]["producto"] == "Teclado mecánico"
+    assert any("Se descartó finalizar" in c["aporte"] for c in r["contribuciones"])
 
 
 async def test_productos_genericos_no_activan_el_producto_mas_caro():

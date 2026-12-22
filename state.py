@@ -18,7 +18,9 @@ class Contrato(BaseModel):
 
 
 class Decision(Contrato):
+    """Decisión del supervisor: la ruta elegida y una frase que la justifica."""
     siguiente: Ruta
+    razon: str
 
 
 class Consulta(Contrato):

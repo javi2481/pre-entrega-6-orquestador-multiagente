@@ -32,27 +32,36 @@ def numero(n: float) -> str:
     return f"{n:,.2f}".translate(str.maketrans(".,", ",."))
 
 
+def informe(s: Estado) -> str:
+    """Texto del informe validado. Solo contiene cifras que pasaron la validación."""
+    datos = Investigacion.model_validate(s["investigacion"])
+    m = Metricas.model_validate(s["analisis"])
+    if not m.ids:
+        respuesta = f"{datos.cliente} no tiene pedidos válidos. No hay promedio ni porcentaje."
+    else:
+        respuesta = (f"{datos.cliente} · Pedidos válidos: {len(m.ids)}. Total: ${numero(m.total)}. "
+                     f"Ticket promedio: ${numero(m.promedio)}. Último válido: #{m.ids[0]} "
+                     f"por ${numero(datos.validos[0].total)}.")
+        if m.porcentaje is not None:
+            respuesta += f" Representa el {numero(m.porcentaje)} % del total."
+        if m.producto:
+            respuesta += f" Producto más caro de ese pedido: {m.producto} (${numero(m.precio)})."
+    cancelados = len(datos.pedidos) - len(m.ids)
+    if cancelados:
+        respuesta += f" Pedidos cancelados excluidos: {cancelados}."
+    return respuesta
+
+
 def cerrar(s: Estado) -> dict:
     if s.get("aprobado") is False:
         respuesta = "Informe rechazado por el revisor. No se publicaron los resultados."
-    elif s["aclaracion"] or not s["validado"]:
-        respuesta = s["aclaracion"] or "No pude validar los datos."
+    elif s["validado"]:
+        respuesta = informe(s)
+        if s["aclaracion"]:
+            # El supervisor decidió que el informe no cubre toda la pregunta. Se informa igual lo validado.
+            respuesta = f"{s['aclaracion']} Lo que sí puedo informar: {respuesta}"
     else:
-        datos = Investigacion.model_validate(s["investigacion"])
-        m = Metricas.model_validate(s["analisis"])
-        if not m.ids:
-            respuesta = f"{datos.cliente} no tiene pedidos válidos. No hay promedio ni porcentaje."
-        else:
-            respuesta = (f"{datos.cliente} · Pedidos válidos: {len(m.ids)}. Total: ${numero(m.total)}. "
-                         f"Ticket promedio: ${numero(m.promedio)}. Último válido: #{m.ids[0]} "
-                         f"por ${numero(datos.validos[0].total)}.")
-            if m.porcentaje is not None:
-                respuesta += f" Representa el {numero(m.porcentaje)} % del total."
-            if m.producto:
-                respuesta += f" Producto más caro de ese pedido: {m.producto} (${numero(m.precio)})."
-        cancelados = len(datos.pedidos) - len(m.ids)
-        if cancelados:
-            respuesta += f" Pedidos cancelados excluidos: {cancelados}."
+        respuesta = s["aclaracion"] or "No pude validar los datos."
     resultado = {"respuesta": respuesta, "messages": [AIMessage(content=respuesta)],
                  "motivo": "Respuesta preparada."}
     if s["validado"] and s.get("aprobado") is not False:

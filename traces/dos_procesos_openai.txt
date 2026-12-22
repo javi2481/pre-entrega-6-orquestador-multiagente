@@ -1,26 +1,24 @@
 python main.py "Informe de Ana López" --modo openai --thread reinicio
 Modo: openai · Hilo: reinicio
-supervisor      Paso 1. El supervisor eligió investigador.
+supervisor      Paso 1. Siguiente intervención: investigador.
 investigador    Encontré 3 pedidos para Ana López.
-supervisor      Paso 2. El supervisor eligió analista.
+supervisor      Paso 2. Siguiente intervención: analista.
 analista        Calculé el resumen excluyendo cancelaciones.
-supervisor      Paso 3. El supervisor eligió validar.
+supervisor      Paso 3. Siguiente intervención: validar.
 validar         Pedidos e importes verificados.
-supervisor      Paso 4. El supervisor eligió finalizar.
+supervisor      Paso 4. El supervisor eligió finalizar: La pregunta es general sobre el informe de Ana López, el cual ya incluye toda la información requerida.
 sintesis        Respuesta preparada.
 Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total.
 python main.py "¿Y el producto más caro de su último pedido?" --modo openai --thread reinicio
 Modo: openai · Hilo: reinicio
-supervisor      Paso 1. El supervisor eligió investigador.
+supervisor      Paso 1. Siguiente intervención: investigador.
 investigador    Encontré 3 pedidos para Ana López.
-supervisor      Paso 2. El supervisor eligió analista.
-analista        Faltan los artículos para comparar precios.
-supervisor      Paso 3. Se descartó aclarar por faltar un control. Sigue investigador.
+supervisor      Paso 2. El supervisor eligió investigador: El usuario ha solicitado el detalle de artículos del último pedido, lo cual no se ha consultado aún.
 investigador    Consulté los artículos del pedido 1003.
-supervisor      Paso 4. El supervisor eligió analista.
+supervisor      Paso 3. Siguiente intervención: analista.
 analista        Calculé el resumen excluyendo cancelaciones.
-supervisor      Paso 5. El supervisor eligió validar.
+supervisor      Paso 4. Siguiente intervención: validar.
 validar         Pedidos e importes verificados.
-supervisor      Paso 6. El supervisor eligió finalizar.
+supervisor      Paso 5. El supervisor eligió finalizar: El informe incluye el producto más caro del último pedido válido, por lo que se puede finalizar aquí.
 sintesis        Respuesta preparada.
 Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total. Producto más caro de ese pedido: Teclado mecánico ($5.500,00).
