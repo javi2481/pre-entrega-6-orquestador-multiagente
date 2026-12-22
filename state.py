@@ -1,9 +1,16 @@
 """Cada especialista devuelve únicamente el campo que le corresponde."""
-from typing import Literal
+from typing import Annotated, Literal
 from langgraph.graph import MessagesState
 from pydantic import BaseModel, ConfigDict, Field
 
 Ruta = Literal["investigador", "analista", "validar", "aclarar", "finalizar"]
+
+
+def acumular(actual: list | None, nuevo: list | None) -> list:
+    """Reducer: agrega las entradas de cada nodo. Recibir None reinicia el registro del turno."""
+    if nuevo is None:
+        return []
+    return (actual or []) + nuevo
 
 
 class Contrato(BaseModel):
@@ -72,3 +79,5 @@ class Estado(MessagesState, total=False):
     validado: bool
     respuesta: str
     aprobado: bool | None
+    # Trazabilidad: una entrada {"agente", "paso", "aporte"} por cada intervención del turno.
+    contribuciones: Annotated[list[dict], acumular]

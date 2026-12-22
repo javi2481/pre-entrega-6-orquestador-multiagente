@@ -110,6 +110,66 @@ async def test_procesos_independientes(tmp_path):
     assert "Teclado" in consultar("¿Y el producto más caro del último pedido?")
 
 
+async def test_analisis_incompleto_se_corrige():
+    async def incompleto_una_vez(s, planificador=None):
+        salida = await analizar(s)
+        if not s["correccion"]:
+            del salida["analisis"]["porcentaje"]
+        return salida
+    r = await construir(analista=incompleto_una_vez).ainvoke(entrada("Ana López"))
+    assert r["validado"] and r["analisis"]["porcentaje"] == 48.28
+
+
+async def test_analisis_incompleto_persistente_corta():
+    async def incompleto(s, planificador=None):
+        salida = await analizar(s)
+        del salida["analisis"]["porcentaje"]
+        return salida
+    r = await construir(analista=incompleto).ainvoke(entrada("Ana López"))
+    assert not r["validado"] and "No pude verificar" in r["respuesta"]
+
+
+@pytest.mark.parametrize("pregunta,motivo", [
+    ("¿Cuánto gastó Ana López en octubre?", "período"),
+    ("Comparame lo que gastó Ana López con Carlos García", "comparación"),
+    ("¿Cuál es el producto más barato del último pedido de Ana López?", "más barato"),
+    ("cliente 102 y cliente 103", "más de un cliente"),
+    ("¿Qué compró Ana López en el pedido 1002?", "pedido puntual"),
+    ("¿Cuánto gastó Juan Pérez incluyendo cancelados?", "cancelados"),
+])
+async def test_avisa_si_esta_fuera_de_alcance(pregunta, motivo):
+    r = await construir().ainvoke(entrada(pregunta))
+    assert motivo in r["respuesta"] and not r["analisis"] and not r["validado"]
+
+
+async def test_contribuciones_registran_quien_aporto_que():
+    r = await construir().ainvoke(entrada("Informe de Ana López"))
+    agentes = [c["agente"] for c in r["contribuciones"]]
+    assert agentes == ["supervisor", "investigador", "supervisor", "analista", "supervisor",
+                       "validar", "supervisor", "sintesis"]
+    por_agente = {c["agente"]: c["aporte"] for c in r["contribuciones"] if c["agente"] != "supervisor"}
+    assert "3 pedidos para Ana López" in por_agente["investigador"]
+    assert "Respuesta final" in por_agente["sintesis"]
+
+
+async def test_contribuciones_se_reinician_en_cada_turno():
+    app = construir(memoria=InMemorySaver())
+    await app.ainvoke(entrada("Carlos García"), config("c"))
+    r = await app.ainvoke(entrada("cliente 999"), config("c"))
+    assert [c["agente"] for c in r["contribuciones"]] == ["supervisor", "investigador", "supervisor", "sintesis"]
+
+
+async def test_productos_genericos_no_activan_el_producto_mas_caro():
+    r = await construir().ainvoke(entrada("¿Cuánto gastó Ana López en productos electrónicos?"))
+    assert r["validado"] and r["analisis"]["producto"] is None
+
+
+@pytest.mark.parametrize("pregunta", ["cliente 999", "Pedro Gómez cliente 3"])
+async def test_el_error_de_la_herramienta_no_llega_al_usuario(pregunta):
+    r = await construir().ainvoke(entrada(pregunta))
+    assert "buscar_cliente" not in r["respuesta"] and "Error:" not in r["respuesta"]
+
+
 async def test_divisor_cero():
     assert dos_decimales(0, 0) is None
 

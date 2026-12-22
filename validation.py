@@ -1,12 +1,17 @@
 """Compara el cálculo con la fuente, incluso si el supervisor pidió finalizar."""
 from langchain_core.messages import AIMessage
+from pydantic import ValidationError
 from state import Estado, Investigacion, Metricas
 from tools.analysis import dos_decimales
 
 
 def validar(s: Estado) -> dict:
     fuente = Investigacion.model_validate(s["investigacion"])
-    m = Metricas.model_validate(s["analisis"])
+    try:
+        m = Metricas.model_validate(s["analisis"])
+    except ValidationError:
+        # Un análisis incompleto o mal formado no debe romper el grafo: se pide recalcular.
+        return {"correccion": "recalcular", "motivo": "El análisis está incompleto o mal formado."}
     pedidos = fuente.validos
     if len(set(m.ids)) != len(m.ids) or m.ids != [p.id for p in pedidos] or m.total != fuente.total:
         return {"correccion": "recalcular", "motivo": "El total o los pedidos no coinciden con SQLite."}

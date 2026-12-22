@@ -51,7 +51,7 @@ Elegí la jerarquía porque el cálculo depende de los pedidos recuperados y nec
 
 | Responsabilidad | Código | Cómo comprobarla |
 |---|---|---|
-| Estado y contratos Pydantic | [state.py](state.py) | Los campos de investigación y análisis se guardan separados. |
+| Estado y contratos Pydantic | [state.py](state.py) | Los campos de investigación y análisis se guardan separados. `contribuciones` registra qué agente intervino en cada paso y qué aportó. |
 | Enrutamiento dinámico | [graph.py](graph.py) y [supervisor.py](supervisor.py) | La segunda consulta de la demo necesita una segunda búsqueda. |
 | Investigación | [research_agent.py](agents/research_agent.py) y [tools](tools/research.py) | El nombre se traduce a un ID y luego se buscan pedidos y detalle. |
 | Análisis | [analyst_agent.py](agents/analyst_agent.py) y [cálculos](tools/analysis.py) | La media usa pedidos válidos. La participación usa el último válido sobre el total. |
@@ -80,4 +80,4 @@ El notebook registra eventos observables de cada nodo. La prueba de persistencia
 
 El propietario puede abrir [Actions → Verificar con OpenAI](https://github.com/javi2481/pre-entrega-6-orquestador-multiagente/actions/workflows/openai.yml) y ejecutar **Run workflow** sobre `main`. La prueba realiza una consulta de ejemplo y comprueba el total y el promedio del cliente ficticio 102. Una consulta puede generar varias llamadas facturables al modelo.
 
-La clave se configura en **Settings → Secrets and variables → Actions → New repository secret** con el nombre `OPENAI_API_KEY`. El modelo predeterminado es `gpt-6-luna` y se puede cambiar con la variable de repositorio `OPENAI_MODEL`. Solo el paso manual de prueba recibe la clave. Los tests de cada push y pull request funcionan sin ella. Para una copia local se usa el archivo privado `.env`.
+La clave se configura en **Settings → Secrets and variables → Actions → New repository secret** con el nombre `OPENAI_API_KEY`. El modelo predeterminado es `gpt-4o-mini` y se puede cambiar con la variable de repositorio `OPENAI_MODEL`. Solo el paso manual de prueba recibe la clave. Los tests de cada push y pull request funcionan sin ella. Para una copia local se usa el archivo privado `.env`.

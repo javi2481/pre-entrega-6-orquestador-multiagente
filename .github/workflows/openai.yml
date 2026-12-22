@@ -21,7 +21,7 @@ jobs:
       - name: Comprobar el informe del cliente de ejemplo
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6-luna' }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4o-mini' }}
           LLM_PROVIDER: openai
           LLM_TIMEOUT: "30"
           LLM_MAX_TOKENS: "1024"
