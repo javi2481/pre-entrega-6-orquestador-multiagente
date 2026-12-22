@@ -1,6 +1,5 @@
-"""Investigador. Solo tiene acceso a las herramientas de lectura de la PE5."""
+"""Investigador. Busca al cliente y sus pedidos con las herramientas de lectura de SQLite."""
 import json
-import re
 from state import Consulta, Estado, Investigacion
 from tools.research import buscar_cliente, buscar_pedidos, detalle_pedido, sin_acentos
 
@@ -9,92 +8,229 @@ solo si figura en la pregunta. No inventes IDs. Indicá continuacion si hace ref
 al cliente previo sin nombrarlo. Marcá producto si pide el producto más caro del
 último pedido válido. No calcules importes ni decidas a qué nodo ir."""
 
+# Nombres que reconoce el modo local (los clientes de ejemplo). Los más largos van primero.
+NOMBRES = ["ana lopez", "carlos garcia", "marta garcia", "juan perez", "lucia fernandez",
+           "ana", "carlos", "marta", "juan", "lucia", "garcia", "perez", "lopez", "fernandez"]
+NOMBRES_DE_PILA = ["ana", "carlos", "marta", "juan", "lucia"]
 
-def pide_producto(t: str) -> bool:
-    """Solo si pregunta por el producto o artículo MÁS CARO. 'Productos electrónicos' no cuenta."""
-    return bool(re.search(r"\b(?:producto|articulo)s?\b.*\bmas caro\b|\bmas caro\b.*\b(?:producto|articulo)s?\b", t))
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "setiembre", "octubre", "noviembre", "diciembre"]
 
-
-def consulta_local(texto: str) -> Consulta:
-    """Vocabulario limitado a los clientes de ejemplo. La consulta SQL decide si existen."""
-    t = sin_acentos(texto)
-    numero = re.search(r"\b(?:cliente|id)\s*#?\s*(\d+)\b", t)
-    nombre = re.search(r"\b(?:ana(?: lopez)?|carlos(?: garcia)?|marta(?: garcia)?|"
-                       r"juan(?: perez)?|lucia(?: fernandez)?|garcia|perez|lopez|fernandez)\b", t)
-    sigue = bool(re.search(r"^(?:[¿ ]*y\b|.*\b(?:mismo cliente|ese cliente|su ultima|su ultimo)\b)", t))
-    return Consulta(nombre=nombre[0] if nombre else None,
-                    cliente_id=int(numero[1]) if numero else None,
-                    continuacion=sigue, producto=pide_producto(t))
-
-
-LIMITES = [
-    ("un período de tiempo", r"\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|"
-     r"octubre|noviembre|diciembre|mes|meses|semana|semanas|trimestre|semestre|anio|anios|ano|hoy|ayer|20\d\d)\b"),
-    ("una comparación entre clientes", r"\b(?:compar\w*|versus|vs|contra|diferencia entre)\b"),
-    ("más de un cliente", r"(?:\b(?:cliente|id)\s*#?\s*\d+\b.*){2}|"
-     r"\b(?:ana|carlos|marta|juan|lucia)\b.*\b(?:y|e|con)\b.*\b(?:ana|carlos|marta|juan|lucia)\b"),
-    ("un ranking o todos los clientes", r"\b(?:ranking|top|todos los clientes|cliente que mas|clientes que mas)\b"),
-    ("el producto más barato o el menor precio", r"\b(?:barato|baratos|minimo|menor precio|menos caro)\b"),
-    ("un pedido puntual", r"\bpedido\s*#?\s*\d+\b|\b(?:primer|segundo|tercer|anteprimer)\w*\s+pedido\b"),
-    ("los pedidos cancelados en el total", r"\b(?:incluy\w+|con|sumando)\s+(?:los\s+)?cancelad\w+"),
-]
 SOPORTADO = ("Puedo informar, para un cliente: total gastado, ticket promedio, porcentaje del último "
              "pedido válido y su producto más caro.")
 
 
-def fuera_de_alcance(texto: str) -> str | None:
-    """Detecta pedidos que el sistema no resuelve. Evita responder otra cosa sin avisar."""
-    t = sin_acentos(texto)
-    for nombre, patron in LIMITES:
-        if re.search(patron, t):
-            return f"Tu consulta pide {nombre}, que todavía no resuelvo. {SOPORTADO}"
+# ---------- Utilidades para leer la pregunta ----------
+
+def separar_palabras(texto: str) -> list[str]:
+    """'¿Cuánto gastó Ana López?' -> ['cuanto', 'gasto', 'ana', 'lopez']"""
+    texto = sin_acentos(texto)
+    for signo in "¿?¡!,.;:()#":
+        texto = texto.replace(signo, " ")
+    return texto.split()
+
+
+def ids_mencionados(palabras: list[str]) -> list[int]:
+    """Busca 'cliente 102' o 'id 102' y devuelve los números."""
+    ids = []
+    for i in range(len(palabras) - 1):
+        if palabras[i] in ("cliente", "id") and palabras[i + 1].isdigit():
+            ids.append(int(palabras[i + 1]))
+    return ids
+
+
+def buscar_nombre(palabras: list[str]) -> str | None:
+    """Devuelve el primer nombre conocido que aparece en la pregunta."""
+    frase = " " + " ".join(palabras) + " "
+    for nombre in NOMBRES:
+        if " " + nombre + " " in frase:
+            return nombre
     return None
 
 
-async def investigar(s: Estado, extractor=None) -> dict:
-    if s["correccion"] == "detalle":
-        datos = Investigacion.model_validate(s["investigacion"])
-        pedido = datos.validos[0]
-        bruto = await detalle_pedido.ainvoke({"pedido_id": pedido.id})
-        if bruto.startswith("Error:"):
-            return {"aclaracion": f"No pude obtener el detalle del pedido {pedido.id}."}
-        detalle = json.loads(bruto)
-        if detalle["cliente_id"] != datos.cliente_id or detalle["id"] != pedido.id:
-            return {"aclaracion": "El detalle no coincide con el cliente o pedido."}
-        actualizado = Investigacion(**{**datos.model_dump(), "items": detalle["items"],
-                                      "detalle_id": detalle["id"]})
-        return {"investigacion": actualizado.model_dump(), "correccion": "",
-                "motivo": f"Consulté los artículos del pedido {pedido.id}."}
+def pide_producto(palabras: list[str]) -> bool:
+    """True si pregunta por el producto o artículo MÁS CARO. 'Productos electrónicos' no cuenta."""
+    habla_de_producto = False
+    for palabra in ("producto", "productos", "articulo", "articulos"):
+        if palabra in palabras:
+            habla_de_producto = True
+    return habla_de_producto and "mas" in palabras and "caro" in palabras
 
+
+def es_continuacion(palabras: list[str]) -> bool:
+    """True si es una pregunta de seguimiento: '¿Y su último pedido?'"""
+    if len(palabras) > 0 and palabras[0] == "y":
+        return True
+    frase = " ".join(palabras)
+    for pista in ("mismo cliente", "ese cliente", "su ultima", "su ultimo"):
+        if pista in frase:
+            return True
+    return False
+
+
+def consulta_local(texto: str) -> Consulta:
+    """Lee la pregunta sin LLM. Vocabulario limitado a los clientes de ejemplo."""
+    palabras = separar_palabras(texto)
+    ids = ids_mencionados(palabras)
+    return Consulta(nombre=buscar_nombre(palabras),
+                    cliente_id=ids[0] if ids else None,
+                    continuacion=es_continuacion(palabras),
+                    producto=pide_producto(palabras))
+
+
+# ---------- Consultas que el sistema todavía no resuelve ----------
+
+def pide_periodo(palabras: list[str]) -> bool:
+    periodos = MESES + ["mes", "meses", "semana", "semanas", "trimestre", "semestre",
+                        "anio", "anios", "ano", "hoy", "ayer"]
+    for palabra in palabras:
+        if palabra in periodos:
+            return True
+        if len(palabra) == 4 and palabra.isdigit() and palabra.startswith("20"):  # un año: 2026
+            return True
+    return False
+
+
+def pide_comparar(palabras: list[str]) -> bool:
+    for palabra in palabras:
+        if palabra.startswith("compar") or palabra in ("versus", "vs", "contra"):
+            return True
+    return "diferencia entre" in " ".join(palabras)
+
+
+def menciona_varios_clientes(palabras: list[str]) -> bool:
+    ids = set(ids_mencionados(palabras))
+    nombres = set()
+    for palabra in palabras:
+        if palabra in NOMBRES_DE_PILA:
+            nombres.add(palabra)
+    return len(ids) >= 2 or len(nombres) >= 2
+
+
+def pide_ranking(palabras: list[str]) -> bool:
+    if "ranking" in palabras or "top" in palabras:
+        return True
+    frase = " ".join(palabras)
+    for pista in ("todos los clientes", "cliente que mas", "clientes que mas"):
+        if pista in frase:
+            return True
+    return False
+
+
+def pide_mas_barato(palabras: list[str]) -> bool:
+    for palabra in ("barato", "baratos", "minimo"):
+        if palabra in palabras:
+            return True
+    frase = " ".join(palabras)
+    return "menor precio" in frase or "menos caro" in frase
+
+
+def pide_pedido_puntual(palabras: list[str]) -> bool:
+    """'el pedido 1002' o 'el segundo pedido'."""
+    ordinales = ("primer", "primero", "segundo", "tercer", "tercero")
+    for i, palabra in enumerate(palabras):
+        if palabra != "pedido":
+            continue
+        if i + 1 < len(palabras) and palabras[i + 1].isdigit():
+            return True
+        if i > 0 and palabras[i - 1] in ordinales:
+            return True
+    return False
+
+
+def pide_incluir_cancelados(palabras: list[str]) -> bool:
+    hay_cancelados = False
+    pide_incluir = False
+    for palabra in palabras:
+        if palabra.startswith("cancelad"):
+            hay_cancelados = True
+        if palabra.startswith("incluy") or palabra == "sumando":
+            pide_incluir = True
+    frase = " ".join(palabras)
+    if "con cancelados" in frase or "con los cancelados" in frase:
+        pide_incluir = True
+    return hay_cancelados and pide_incluir
+
+
+def fuera_de_alcance(texto: str) -> str | None:
+    """Si la pregunta pide algo que el sistema no resuelve, devuelve el aviso. Si no, None."""
+    palabras = separar_palabras(texto)
+
+    motivo = None
+    if pide_periodo(palabras):
+        motivo = "un período de tiempo"
+    elif pide_comparar(palabras):
+        motivo = "una comparación entre clientes"
+    elif menciona_varios_clientes(palabras):
+        motivo = "más de un cliente"
+    elif pide_ranking(palabras):
+        motivo = "un ranking o todos los clientes"
+    elif pide_mas_barato(palabras):
+        motivo = "el producto más barato o el menor precio"
+    elif pide_pedido_puntual(palabras):
+        motivo = "un pedido puntual"
+    elif pide_incluir_cancelados(palabras):
+        motivo = "los pedidos cancelados en el total"
+
+    if motivo is None:
+        return None
+    return f"Tu consulta pide {motivo}, que todavía no resuelvo. {SOPORTADO}"
+
+
+# ---------- Pasos del investigador ----------
+
+async def buscar_detalle(s: Estado) -> dict:
+    """Trae los artículos del último pedido válido y los agrega a la investigación."""
+    datos = Investigacion.model_validate(s["investigacion"])
+    pedido = datos.validos[0]
+
+    bruto = await detalle_pedido.ainvoke({"pedido_id": pedido.id})
+    if bruto.startswith("Error:"):
+        return {"aclaracion": f"No pude obtener el detalle del pedido {pedido.id}."}
+    detalle = json.loads(bruto)
+    if detalle["cliente_id"] != datos.cliente_id or detalle["id"] != pedido.id:
+        return {"aclaracion": "El detalle no coincide con el cliente o pedido."}
+
+    nuevos_datos = datos.model_dump()
+    nuevos_datos["items"] = detalle["items"]
+    nuevos_datos["detalle_id"] = detalle["id"]
+    actualizado = Investigacion(**nuevos_datos)  # al crearlo, Pydantic valida los datos
+    return {"investigacion": actualizado.model_dump(), "correccion": "",
+            "motivo": f"Consulté los artículos del pedido {pedido.id}."}
+
+
+async def identificar_cliente(s: Estado, q: Consulta) -> tuple[int | None, str | None]:
+    """Devuelve (cliente_id, None) si lo identifica, o (None, mensaje) si hay que aclarar."""
     pregunta = s["pregunta"]
-    limite = fuera_de_alcance(pregunta)
-    if limite:
-        return {"aclaracion": limite}
-    q = (await extractor.ainvoke([("system", PROMPT), ("human", pregunta)])
-         if extractor is not None else consulta_local(pregunta))
     cliente_id = q.cliente_id
-    if cliente_id is not None and not re.search(rf"\b{cliente_id}\b", pregunta):
-        return {"aclaracion": "Necesito confirmar el identificador del cliente."}
+
+    if cliente_id is not None and str(cliente_id) not in separar_palabras(pregunta):
+        return None, "Necesito confirmar el identificador del cliente."
+
     if q.nombre:
         if sin_acentos(q.nombre) not in sin_acentos(pregunta):
-            return {"aclaracion": "Necesito confirmar el nombre del cliente."}
+            return None, "Necesito confirmar el nombre del cliente."
         bruto = await buscar_cliente.ainvoke({"nombre": q.nombre})
         if bruto.startswith("Error:"):
-            return {"aclaracion": f"No encontré clientes con el nombre '{q.nombre}'. "
-                                  "Indicá el nombre completo o el ID."}
+            return None, f"No encontré clientes con el nombre '{q.nombre}'. Indicá el nombre completo o el ID."
         opciones = json.loads(bruto)["clientes"]
         if cliente_id is not None:
             opciones = [c for c in opciones if c["id"] == cliente_id]
         if not opciones:
-            return {"aclaracion": "El nombre y el ID no coinciden. ¿Cuál es el correcto?"}
+            return None, "El nombre y el ID no coinciden. ¿Cuál es el correcto?"
         if len(opciones) > 1:
-            return {"aclaracion": "¿A qué cliente te referís? " +
-                    " o ".join(c["nombre"] for c in opciones) + "."}
+            nombres = [c["nombre"] for c in opciones]
+            return None, "¿A qué cliente te referís? " + " o ".join(nombres) + "."
         cliente_id = opciones[0]["id"]
+
     if cliente_id is None and q.continuacion:
-        cliente_id = s.get("anterior")
+        cliente_id = s.get("anterior")  # el cliente de la pregunta anterior, si lo hubo
     if cliente_id is None:
-        return {"aclaracion": "Indicá el nombre o el ID de un cliente de la tienda."}
+        return None, "Indicá el nombre o el ID de un cliente de la tienda."
+    return cliente_id, None
+
+
+async def buscar_pedidos_del_cliente(q: Consulta, cliente_id: int) -> dict:
     bruto = await buscar_pedidos.ainvoke({"cliente_id": cliente_id})
     if bruto.startswith("Error:"):
         return {"aclaracion": f"El cliente {cliente_id} no existe. Indicá el nombre o un ID válido."}
@@ -103,3 +239,25 @@ async def investigar(s: Estado, extractor=None) -> dict:
                           pedidos=r["lista"], total=r["total"])
     return {"consulta": q.model_dump(), "investigacion": datos.model_dump(),
             "motivo": f"Encontré {len(datos.pedidos)} pedidos para {datos.cliente}."}
+
+
+async def investigar(s: Estado, extractor=None) -> dict:
+    # Segunda vuelta: el supervisor pidió los artículos del último pedido.
+    if s["correccion"] == "detalle":
+        return await buscar_detalle(s)
+
+    pregunta = s["pregunta"]
+    aviso = fuera_de_alcance(pregunta)
+    if aviso:
+        return {"aclaracion": aviso}
+
+    # Con LLM se extrae la consulta con el modelo. Sin LLM, con las reglas locales.
+    if extractor is not None:
+        q = await extractor.ainvoke([("system", PROMPT), ("human", pregunta)])
+    else:
+        q = consulta_local(pregunta)
+
+    cliente_id, aclaracion = await identificar_cliente(s, q)
+    if aclaracion:
+        return {"aclaracion": aclaracion}
+    return await buscar_pedidos_del_cliente(q, cliente_id)

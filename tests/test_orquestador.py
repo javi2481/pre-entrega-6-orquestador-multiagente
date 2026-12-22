@@ -160,20 +160,31 @@ async def test_contribuciones_se_reinician_en_cada_turno():
     assert [c["agente"] for c in r["contribuciones"]] == ["supervisor", "investigador", "supervisor", "sintesis"]
 
 
+class LLMFalso:
+    """SIMULACIÓN de un LLM, solo para tests. `elige(situacion)` decide la ruta del supervisor."""
+
+    def __init__(self, elige, producto=False):
+        self.elige = elige
+        self.producto = producto
+
+    def with_structured_output(self, esquema):
+        return RunnableLambda(lambda mensajes: self.responder(esquema, mensajes))
+
+    def responder(self, esquema, mensajes):
+        if esquema is Decision:
+            # El supervisor manda la situación como un diccionario escrito en texto.
+            situacion = ast.literal_eval(mensajes[1][1])
+            ruta, razon = self.elige(situacion)
+            return Decision(siguiente=ruta, razon=razon)
+        if esquema is Consulta:
+            return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=self.producto)
+        if self.producto:
+            return esquema(operacion="pedir_detalle")
+        return esquema(operacion="resumen")
+
+
 def modelo_que_decide(elige, producto=False):
-    """SIMULACIÓN: un LLM falso. `elige(situacion)` decide la ruta cuando el supervisor consulta."""
-    class Falso:
-        def with_structured_output(self, esquema):
-            def responder(mensajes):
-                if esquema is Decision:
-                    situacion = ast.literal_eval(mensajes[1][1])
-                    ruta, razon = elige(situacion)
-                    return Decision(siguiente=ruta, razon=razon)
-                if esquema is Consulta:
-                    return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=producto)
-                return esquema(operacion="pedir_detalle" if producto else "resumen")
-            return RunnableLambda(responder)
-    return Falso()
+    return LLMFalso(elige, producto)
 
 
 async def nodos_de(pregunta, modelo):

@@ -5,7 +5,7 @@ from state import Estado, Investigacion, Metricas
 from tools.analysis import dos_decimales
 
 
-def validar(s: Estado) -> dict:
+async def validar(s: Estado) -> dict:
     fuente = Investigacion.model_validate(s["investigacion"])
     try:
         m = Metricas.model_validate(s["analisis"])
@@ -29,7 +29,11 @@ def validar(s: Estado) -> dict:
 
 
 def numero(n: float) -> str:
-    return f"{n:,.2f}".translate(str.maketrans(".,", ",."))
+    """Formato argentino: 14500 -> '14.500,00'."""
+    texto = f"{n:,.2f}"                      # '14,500.00'
+    texto = texto.replace(",", "#")          # '14#500.00'
+    texto = texto.replace(".", ",")          # '14#500,00'
+    return texto.replace("#", ".")           # '14.500,00'
 
 
 def informe(s: Estado) -> str:
@@ -52,7 +56,7 @@ def informe(s: Estado) -> str:
     return respuesta
 
 
-def cerrar(s: Estado) -> dict:
+async def cerrar(s: Estado) -> dict:
     if s.get("aprobado") is False:
         respuesta = "Informe rechazado por el revisor. No se publicaron los resultados."
     elif s["validado"]:
