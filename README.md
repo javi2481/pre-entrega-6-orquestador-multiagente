@@ -1,0 +1,77 @@
+# PE6 · Orquestador multiagente de análisis comercial
+
+**Rodolfo Javier Berrone · AI Engineering · Python 3.12**
+
+En la [PE5](https://github.com/javi2481/pre-entrega-5-agente-langgraph) un agente resolvía la consulta completa. Acá separé la búsqueda de pedidos del cálculo de indicadores. El supervisor puede pedir más información antes de cerrar el informe.
+
+**Probalo con esta pregunta:** ¿Cuál fue el producto más caro del último pedido de Ana López y cuánto promedió por pedido?
+
+El primer resumen trae importes por pedido. Para responder qué producto costó más, el investigador vuelve a SQLite y busca los artículos del pedido 1003. El resultado es un teclado mecánico de **$5.500** y un promedio de **$4.833,33** entre tres pedidos.
+
+[Ver la demo ejecutada](notebooks/demo.ipynb) · [Comprobar la memoria en dos procesos](traces/dos_procesos.txt) · [Decisiones de las entregas anteriores](docs/recorrido.md)
+
+## Probar en cinco minutos
+
+Desde la raíz del proyecto, con Python 3.12 instalado:
+
+```bash
+python -m venv .venv
+# Linux o macOS
+source .venv/bin/activate
+# En Windows PowerShell usá .venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+python main.py "Informe de Ana López" --thread ana --modo local
+python main.py "¿Y el producto más caro del último pedido?" --thread ana --modo local
+python -m pytest -q
+```
+
+El primer arranque crea una tienda de ejemplo en `data/tienda.db`. La memoria queda en `checkpoints.db`. Para ejecutar el notebook en VS Code o Jupyter, elegí el intérprete del entorno y ejecutá las celdas en orden. Las salidas incluidas corresponden al modo local.
+
+### Dos formas de tomar decisiones
+
+- **Con LLM.** Copiá `.env.example` a `.env`. Elegí `LLM_PROVIDER=openai` y completá `OPENAI_MODEL` y `OPENAI_API_KEY`, o usá `anthropic` y las dos variables equivalentes. Elegí un modelo con salida estructurada. Ejecutá `python main.py "Informe del cliente 102" --modo openai`. En el notebook cambiá la variable `modo`. El supervisor elige una ruta tipada, el investigador extrae la consulta y el analista solicita el detalle o el resumen. Cada rol recibe su propio prompt y solo los datos que necesita. Se reintenta una vez ante errores transitorios o de formato. Las llamadas externas pueden generar costos.
+- **Local, por defecto.** Reglas explícitas sustituyen las decisiones del modelo. Se ejecutan el mismo StateGraph, el acceso a SQLite, las herramientas, la memoria y las validaciones. Este modo permite reproducir las pruebas sin credenciales. Reconoce nombres del ejemplo, ID de cliente y algunas continuaciones. El alcance es un cliente por consulta, resumen de pedidos y producto más caro del último pedido válido. No interpreta comparaciones arbitrarias ni períodos.
+
+## Cómo se delega
+
+```mermaid
+flowchart TD
+    U([Consulta]) --> S{Supervisor}
+    S -->|Buscar o ampliar| I[Investigador]
+    I -->|Pedidos y artículos| S
+    S -->|Calcular o corregir| A[Analista]
+    A -->|Métricas o dato faltante| S
+    S -->|Comprobar| V[Validación]
+    V -->|Aprobación o motivo| S
+    S -->|Validado o aclaración| F[Síntesis]
+    F --> E([Fin])
+```
+
+Elegí la jerarquía porque el cálculo depende de los pedidos recuperados y necesito un punto de control antes de responder. Cada especialista devuelve solo su parte del estado. El supervisor usa `with_structured_output(Decision)` y la función de enrutamiento devuelve un `Literal`. Las rutas permitidas cambian con el avance. El supervisor puede ordenar un nuevo cálculo, pero nunca publicar importes sin validación.
+
+| Responsabilidad | Código | Cómo comprobarla |
+|---|---|---|
+| Estado y contratos Pydantic | [state.py](state.py) | Los campos de investigación y análisis se guardan separados. |
+| Enrutamiento dinámico | [graph.py](graph.py) y [supervisor.py](supervisor.py) | La segunda consulta de la demo necesita una segunda búsqueda. |
+| Investigación | [research_agent.py](agents/research_agent.py) y [tools](tools/research.py) | El nombre se traduce a un ID y luego se buscan pedidos y detalle. |
+| Análisis | [analyst_agent.py](agents/analyst_agent.py) y [cálculos](tools/analysis.py) | La media usa pedidos válidos. La participación usa el último válido sobre el total. |
+| Validación y síntesis | [validation.py](validation.py) | Se comparan IDs, importes, porcentajes y detalle del pedido. |
+| Pruebas | [test_orquestador.py](tests/test_orquestador.py) | Incluyen error intencional del analista, corte de ciclo, ambigüedad y reinicio. |
+
+### Cómo se resuelven los conflictos
+
+Si el analista incluye un pedido cancelado, la validación pide recalcular. Si falta el detalle, el supervisor devuelve la tarea al investigador. Si hubo dos coincidencias de apellido, se pide aclaración y se puede responder con el nombre completo. Si el error persiste, el sistema corta después de nueve decisiones. El límite global de 32 pasos queda como segunda protección.
+
+Los datos de la tienda son ficticios. El total suma pedidos no cancelados, incluidos pendientes y en camino. Es el importe pedido, no una prueba de pago. En cada turno se reinician los resultados y los mensajes intermedios. Solo se conserva el último ID identificado con éxito. Las herramientas se invocan dentro de los especialistas para evitar que queden llamadas sin respuesta en el siguiente turno.
+
+## Qué se comprobó
+
+| Caso | Resultado esperado |
+|---|---|
+| Ana López | 3 pedidos, $14.500 y 48,28 % en el último |
+| Carlos García | $140.000, con el 1008 cancelado fuera del cálculo |
+| García | Pide elegir entre Carlos y Marta |
+| Lucía Fernández | Sin promedio ni porcentaje |
+| Cliente 999 | Explica que el cliente no existe |
+
+El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. El camino con proveedor está preparado para credenciales externas. La evidencia incluida se obtuvo sin consumir una API comercial.
