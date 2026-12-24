@@ -1,5 +1,6 @@
 """Investigador. Busca al cliente y sus pedidos con las herramientas de lectura de SQLite."""
 import json
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from state import Alcance, Consulta, Estado, Investigacion
 from tools.research import buscar_cliente, buscar_pedidos, detalle_pedido, sin_acentos
 
@@ -251,18 +252,114 @@ async def identificar_cliente(s: Estado, q: Consulta) -> tuple[int | None, str |
     return cliente_id, None
 
 
-async def buscar_pedidos_del_cliente(q: Consulta, cliente_id: int) -> dict:
-    bruto = await buscar_pedidos.ainvoke({"cliente_id": cliente_id})
+def resultado_de_pedidos(q: Consulta, cliente_id: int, bruto: str, prefijo: str = "") -> dict:
+    """Arma la investigación con el JSON que devolvió buscar_pedidos. Las cifras salen de SQLite."""
     if bruto.startswith("Error:"):
         return {"aclaracion": f"El cliente {cliente_id} no existe. Indicá el nombre o un ID válido."}
     r = json.loads(bruto)
     datos = Investigacion(cliente_id=cliente_id, cliente=r["cliente"],
                           pedidos=r["lista"], total=r["total"])
     return {"consulta": q.model_dump(), "investigacion": datos.model_dump(),
-            "motivo": f"Encontré {len(datos.pedidos)} pedidos para {datos.cliente}."}
+            "motivo": f"{prefijo}Encontré {len(datos.pedidos)} pedidos para {datos.cliente}."}
 
 
-async def investigar(s: Estado, extractor=None) -> dict:
+async def buscar_pedidos_del_cliente(q: Consulta, cliente_id: int) -> dict:
+    bruto = await buscar_pedidos.ainvoke({"cliente_id": cliente_id})
+    return resultado_de_pedidos(q, cliente_id, bruto)
+
+
+# ---------- Con LLM: el modelo elige las herramientas y el código revisa la traza ----------
+
+PROMPT_HERRAMIENTAS = """Sos el investigador de una tienda. Encontrá al cliente de la pregunta y
+traé sus pedidos con buscar_pedidos.
+- Si la pregunta da el id del cliente, usalo directamente con buscar_pedidos.
+- Si da un nombre, buscalo primero con buscar_cliente y usá el id que devuelve.
+- Si buscar_cliente devuelve varios clientes, no elijas uno: terminá sin llamar a buscar_pedidos.
+- Si la pregunta no nombra a ningún cliente, terminá sin llamar a herramientas.
+- No inventes nombres ni ids. No calcules importes.
+- Llamá a buscar_pedidos una sola vez y terminá. Aunque la pregunta sea sobre productos o
+  artículos, tu tarea termina ahí: el detalle de artículos lo consulta otro paso del sistema."""
+
+HERRAMIENTAS = [buscar_cliente, buscar_pedidos]
+MAX_TURNOS = 4  # turnos del modelo; corta un bucle de herramientas que no termina
+
+
+async def usar_herramientas(agente, mensajes: list) -> list[tuple[str, dict, str]]:
+    """Bucle de tool calling. Devuelve la traza: (herramienta, argumentos, resultado)."""
+    por_nombre = {h.name: h for h in HERRAMIENTAS}
+    traza = []
+    for _ in range(MAX_TURNOS):
+        respuesta = await agente.ainvoke(mensajes)
+        mensajes.append(respuesta)
+        if not respuesta.tool_calls:
+            break
+        for llamada in respuesta.tool_calls:
+            herramienta = por_nombre.get(llamada["name"])
+            if herramienta is None:
+                resultado = f"Error: la herramienta {llamada['name']} no existe."
+            else:
+                resultado = await herramienta.ainvoke(llamada["args"])
+            traza.append((llamada["name"], llamada["args"], resultado))
+            mensajes.append(ToolMessage(resultado, tool_call_id=llamada["id"]))
+    return traza
+
+
+def revisar_traza(s: Estado, q: Consulta, traza: list[tuple[str, dict, str]]) -> dict:
+    """Guardrails: solo se aceptan pedidos de un cliente respaldado por la pregunta o las herramientas.
+
+    Respaldado = su ID está en la pregunta, es el de la pregunta anterior en una continuación,
+    o lo devolvió buscar_cliente como único resultado para un nombre que el usuario escribió.
+    Los mensajes al usuario los arma el código: nunca muestran el texto de una herramienta.
+    """
+    pregunta = s["pregunta"]
+    ids_pregunta = set(ids_mencionados(separar_palabras(pregunta)))
+    ids_por_nombre, ambiguos, no_encontrado = set(), None, None
+    for herramienta, argumentos, resultado in traza:
+        nombre = str(argumentos.get("nombre", ""))
+        if herramienta != "buscar_cliente" or not nombre or sin_acentos(nombre) not in sin_acentos(pregunta):
+            continue  # un nombre que el usuario no escribió no respalda nada
+        if resultado.startswith("Error:"):
+            no_encontrado = nombre
+            continue
+        clientes = json.loads(resultado)["clientes"]
+        if len(clientes) == 1:
+            ids_por_nombre.add(clientes[0]["id"])
+        else:
+            ambiguos = clientes
+
+    if ids_pregunta and ids_por_nombre and not ids_pregunta & ids_por_nombre:
+        return {"aclaracion": "El nombre y el ID no coinciden. ¿Cuál es el correcto?"}
+
+    respaldados = ids_pregunta | ids_por_nombre
+    if q.continuacion and s.get("anterior"):
+        respaldados.add(s["anterior"])
+
+    pedidos = [(argumentos.get("cliente_id"), resultado)
+               for herramienta, argumentos, resultado in traza if herramienta == "buscar_pedidos"]
+    for cliente_id, resultado in reversed(pedidos):
+        if cliente_id in respaldados:
+            usadas = " → ".join(herramienta for herramienta, _, _ in traza)
+            return resultado_de_pedidos(q, cliente_id, resultado, prefijo=f"Usé {usadas}. ")
+
+    if ambiguos:
+        return {"aclaracion": "¿A qué cliente te referís? " + " o ".join(c["nombre"] for c in ambiguos) + "."}
+    if pedidos:
+        return {"aclaracion": "Necesito confirmar el cliente. Indicá el nombre completo o el ID."}
+    if no_encontrado:
+        return {"aclaracion": f"No encontré clientes con el nombre '{no_encontrado}'. Indicá el nombre completo o el ID."}
+    return {"aclaracion": "Indicá el nombre o el ID de un cliente de la tienda."}
+
+
+async def investigar_con_herramientas(s: Estado, q: Consulta, agente) -> dict:
+    pedido = s["pregunta"]
+    if q.continuacion and s.get("anterior"):
+        pedido += f"\nCliente de la pregunta anterior: id {s['anterior']}."
+    mensajes = [SystemMessage(PROMPT_HERRAMIENTAS), HumanMessage(pedido)]
+    traza = await usar_herramientas(agente, mensajes)
+    return revisar_traza(s, q, traza)
+
+
+async def investigar(s: Estado, extractor=None, agente=None) -> dict:
     # Segunda vuelta: el supervisor pidió los artículos del último pedido.
     if s["correccion"] == "detalle":
         return await buscar_detalle(s)
@@ -277,6 +374,10 @@ async def investigar(s: Estado, extractor=None) -> dict:
     # Si el modelo se equivoca acá, el usuario recibe un aviso, nunca cifras sin validar.
     if q.fuera_de_alcance:
         return {"aclaracion": aviso_fuera_de_alcance(q.fuera_de_alcance)}
+
+    # Con LLM, el modelo elige qué herramientas usar. Sin LLM, el código las llama en orden fijo.
+    if agente is not None:
+        return await investigar_con_herramientas(s, q, agente)
 
     cliente_id, aclaracion = await identificar_cliente(s, q)
     if aclaracion:

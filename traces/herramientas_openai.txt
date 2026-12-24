@@ -1,0 +1,70 @@
+python main.py "Informe de Ana López" --modo openai --thread herr-1
+Modo: openai · Hilo: herr-1
+supervisor      Paso 1. El supervisor eligió investigador: La pregunta se refiere a un cliente específico, por lo que se debe investigar su información.
+investigador    Usé buscar_cliente → buscar_pedidos. Encontré 3 pedidos para Ana López.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: El informe incluye los detalles solicitados sobre Ana López y se ha validado correctamente.
+sintesis        Respuesta preparada.
+Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total.
+
+python main.py "¿Cuánto gastó el cliente 104?" --modo openai --thread herr-2
+Modo: openai · Hilo: herr-2
+supervisor      Paso 1. El supervisor eligió investigador: La pregunta se refiere a un cliente y sus gastos, lo cual requiere verificación por parte del investigador.
+investigador    Usé buscar_pedidos. Encontré 1 pedidos para Marta García.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: El informe incluye la información del total gastado del cliente, por lo que puedo finalizar.
+sintesis        Respuesta preparada.
+Marta García · Pedidos válidos: 1. Total: $30.000,00. Ticket promedio: $30.000,00. Último válido: #1006 por $30.000,00. Representa el 100,00 % del total.
+
+python main.py "¿Cuánto gastó García?" --modo openai --thread herr-3
+Modo: openai · Hilo: herr-3
+supervisor      Paso 1. El supervisor eligió investigador: El usuario pregunta sobre cuánto gastó un cliente, por lo que es necesario que el investigador verifique esta información.
+investigador    ¿A qué cliente te referís? Carlos García o Marta García.
+supervisor      Paso 2. Siguiente intervención: aclarar.
+sintesis        Respuesta preparada.
+¿A qué cliente te referís? Carlos García o Marta García.
+
+python main.py "Producto más caro del último pedido de Ana López" --modo openai --thread herr-4
+Modo: openai · Hilo: herr-4
+supervisor      Paso 1. El supervisor eligió investigador: El investigador verificará la información sobre la cliente y sus pedidos, ya que la pregunta es sobre un cliente específico.
+investigador    Usé buscar_cliente → buscar_pedidos. Encontré 3 pedidos para Ana López.
+supervisor      Paso 2. El supervisor eligió investigador: El investigador puede obtener el detalle de artículos del último pedido, ya que el usuario está consultando sobre un producto relacionado con un cliente específico.
+investigador    Consulté los artículos del pedido 1003.
+supervisor      Paso 3. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 4. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 5. El supervisor eligió finalizar: La pregunta sobre el producto más caro del último pedido figura en el informe, por lo que se puede finalizar.
+sintesis        Respuesta preparada.
+Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total. Producto más caro de ese pedido: Teclado mecánico ($5.500,00).
+
+python main.py "Resumen de Carlos García" --modo openai --thread herr-5
+Modo: openai · Hilo: herr-5
+supervisor      Paso 1. El supervisor eligió investigador: Se debe investigar acerca del cliente, ya que la pregunta está relacionada con un cliente específico.
+investigador    Usé buscar_cliente → buscar_pedidos. Encontré 3 pedidos para Carlos García.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: El resumen de Carlos García se puede responder utilizando la información general que ya está en el informe validado.
+sintesis        Respuesta preparada.
+Carlos García · Pedidos válidos: 2. Total: $140.000,00. Ticket promedio: $70.000,00. Último válido: #1004 por $95.000,00. Representa el 67,86 % del total. Pedidos cancelados excluidos: 1.
+
+python main.py "¿Y su último pedido?" --modo openai --thread herr-5
+Modo: openai · Hilo: herr-5
+supervisor      Paso 1. El supervisor eligió investigador: La pregunta sobre el último pedido requiere que se verifique la información del cliente.
+investigador    Usé buscar_pedidos. Encontré 3 pedidos para Carlos García.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: El informe incluye información sobre el último pedido, por lo que puedo finalizar la consulta.
+sintesis        Respuesta preparada.
+Carlos García · Pedidos válidos: 2. Total: $140.000,00. Ticket promedio: $70.000,00. Último válido: #1004 por $95.000,00. Representa el 67,86 % del total. Pedidos cancelados excluidos: 1.
+

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from langchain_core.exceptions import OutputParserException
 
 from agents.analyst_agent import PlanAnalisis, analizar
-from agents.research_agent import investigar
+from agents.research_agent import HERRAMIENTAS, investigar
 from state import Consulta, Decision, Estado
 from supervisor import supervisar, enrutar
 from validation import cerrar, validar
@@ -89,12 +89,22 @@ def estructurado(modelo, esquema):
     )
 
 
+def con_herramientas(modelo):
+    """El modelo puede pedir herramientas del investigador. Reintenta solo errores transitorios."""
+    if modelo is None:
+        return None
+    from llm import TRANSIENT_ERRORS
+    return modelo.bind_tools(HERRAMIENTAS).with_retry(
+        retry_if_exception_type=TRANSIENT_ERRORS, stop_after_attempt=2)
+
+
 def construir(modelo=None, memoria=None, aprobacion=None, analista=analizar):
     grafo = StateGraph(Estado)
 
     # Cada nodo recibe el modelo que le toca. Con modelo=None funcionan las reglas locales.
     nodo_supervisor = partial(supervisar, router=estructurado(modelo, Decision))
-    nodo_investigador = partial(investigar, extractor=estructurado(modelo, Consulta))
+    nodo_investigador = partial(investigar, extractor=estructurado(modelo, Consulta),
+                                agente=con_herramientas(modelo))
     nodo_analista = partial(analista, planificador=estructurado(modelo, PlanAnalisis))
 
     grafo.add_node("supervisor", con_registro("supervisor", nodo_supervisor))

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import GraphRecursionError
+from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from agents.analyst_agent import analizar
@@ -97,6 +98,9 @@ async def test_modelo_estructurado_no_puede_saltar_validacion():
                                     fuera_de_alcance=None)
                 return esquema(operacion="resumen")
             return RunnableLambda(responder)
+
+        def bind_tools(self, herramientas):
+            return RunnableLambda(lambda m: turno_de_guion([("buscar_pedidos", {"cliente_id": 102})], m))
     r = await construir(Simulado()).ainvoke(entrada("cliente 102"))
     assert r["pasos"] == 4 and r["validado"]
 
@@ -161,15 +165,29 @@ async def test_contribuciones_se_reinician_en_cada_turno():
     assert [c["agente"] for c in r["contribuciones"]] == ["supervisor", "investigador", "supervisor", "sintesis"]
 
 
-class LLMFalso:
-    """SIMULACIÓN de un LLM, solo para tests. `elige(situacion)` decide la ruta del supervisor."""
+def turno_de_guion(guion, mensajes):
+    """SIMULACIÓN de tool calling: en cada turno pide la herramienta que sigue en el guion."""
+    turno = sum(isinstance(m, AIMessage) for m in mensajes)
+    if turno >= len(guion):
+        return AIMessage(content="Listo.")
+    nombre, argumentos = guion[turno]
+    return AIMessage(content="", tool_calls=[{"name": nombre, "args": argumentos, "id": f"llamada-{turno}"}])
 
-    def __init__(self, elige, producto=False):
+
+class LLMFalso:
+    """SIMULACIÓN de un LLM, solo para tests. `elige(situacion)` decide la ruta del supervisor
+    y `guion` es la secuencia de herramientas que pide el investigador."""
+
+    def __init__(self, elige, producto=False, guion=None):
         self.elige = elige
         self.producto = producto
+        self.guion = guion if guion is not None else [("buscar_pedidos", {"cliente_id": 102})]
 
     def with_structured_output(self, esquema):
         return RunnableLambda(lambda mensajes: self.responder(esquema, mensajes))
+
+    def bind_tools(self, herramientas):
+        return RunnableLambda(lambda mensajes: turno_de_guion(self.guion, mensajes))
 
     def responder(self, esquema, mensajes):
         if esquema is Decision:
@@ -317,6 +335,9 @@ class LLMCaido:
             raise openai.AuthenticationError("Incorrect API key", response=respuesta, body=None)
         return RunnableLambda(falla)
 
+    def bind_tools(self, herramientas):
+        return self.with_structured_output(None)
+
 
 async def test_si_el_llm_sigue_fallando_el_usuario_recibe_un_mensaje_claro():
     r = await construir(LLMCaido()).ainvoke(entrada("cliente 102"))
@@ -343,7 +364,8 @@ class LLMQueInterpreta(LLMFalso):
     """SIMULACIÓN: el extractor devuelve la consulta indicada y el supervisor finaliza."""
 
     def __init__(self, consulta):
-        super().__init__(lambda s: (s["rutas_permitidas"][0], "ok"))
+        guion = [("buscar_cliente", {"nombre": consulta.nombre}), ("buscar_pedidos", {"cliente_id": 102})]
+        super().__init__(lambda s: (s["rutas_permitidas"][0], "ok"), guion=guion)
         self.consulta = consulta
 
     def responder(self, esquema, mensajes):
@@ -378,3 +400,47 @@ async def test_el_supervisor_le_indica_al_llm_la_etapa_del_flujo():
         return s["rutas_permitidas"][0], "ok"
     await construir(modelo_que_decide(elige, producto=True)).ainvoke(entrada("producto más caro del cliente 102"))
     assert etapas == ["inicio", "calculo", "cierre"]
+
+
+# ---------- Tool calling: el investigador elige las herramientas ----------
+
+def investigador_con_guion(guion):
+    return LLMFalso(lambda s: (s["rutas_permitidas"][0], "ok"), guion=guion)
+
+
+async def test_con_llm_el_investigador_elige_las_herramientas():
+    modelo = investigador_con_guion([("buscar_cliente", {"nombre": "Ana López"}),
+                                     ("buscar_pedidos", {"cliente_id": 102})])
+    r = await construir(modelo).ainvoke(entrada("Informe de Ana López"))
+    assert r["validado"] and r["analisis"]["total"] == 14500
+    aporte = next(c["aporte"] for c in r["contribuciones"] if c["agente"] == "investigador")
+    assert "buscar_cliente → buscar_pedidos" in aporte
+
+
+@pytest.mark.parametrize("pregunta,guion,esperado", [
+    # El modelo inventa un ID que no salió de ninguna herramienta ni de la pregunta.
+    ("Informe de Ana López", [("buscar_pedidos", {"cliente_id": 103})], "confirmar el cliente"),
+    # El modelo inventa un nombre que el usuario no escribió.
+    ("Informe del cliente", [("buscar_cliente", {"nombre": "Juan Pérez"}),
+                             ("buscar_pedidos", {"cliente_id": 101})], "confirmar el cliente"),
+    # Apellido ambiguo: el modelo elige uno igual.
+    ("¿Cuánto gastó García?", [("buscar_cliente", {"nombre": "García"}),
+                               ("buscar_pedidos", {"cliente_id": 103})], "Carlos García o Marta García"),
+    # El nombre y el ID de la pregunta son de clientes distintos.
+    ("Ana López cliente 103", [("buscar_cliente", {"nombre": "Ana López"}),
+                               ("buscar_pedidos", {"cliente_id": 103})], "no coinciden"),
+    # El ID no existe: la respuesta no muestra el texto de la herramienta.
+    ("cliente 999", [("buscar_pedidos", {"cliente_id": 999})], "no existe"),
+    # El modelo no llega a pedir los pedidos.
+    ("Hola", [], "nombre o el ID"),
+])
+async def test_con_llm_los_guardrails_revisan_las_herramientas(pregunta, guion, esperado):
+    r = await construir(investigador_con_guion(guion)).ainvoke(entrada(pregunta))
+    assert esperado in r["respuesta"]
+    assert not r["investigacion"] and not r["validado"] and "Error:" not in r["respuesta"]
+
+
+async def test_con_llm_el_bucle_de_herramientas_tiene_limite():
+    guion = [("buscar_cliente", {"nombre": "Ana López"})] * 20
+    r = await construir(investigador_con_guion(guion)).ainvoke(entrada("Informe de Ana López"))
+    assert not r["investigacion"] and "nombre o el ID" in r["respuesta"]
