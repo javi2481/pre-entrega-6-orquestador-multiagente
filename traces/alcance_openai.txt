@@ -1,0 +1,19 @@
+python main.py "Informe de Ana López al día de hoy" --modo openai --thread alcance-1
+Modo: openai · Hilo: alcance-1
+supervisor      Paso 1. Siguiente intervención: investigador.
+investigador    Encontré 3 pedidos para Ana López.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: La pregunta es general sobre el informe, que incluye la cantidad de pedidos válidos y otros datos relevantes.
+sintesis        Respuesta preparada.
+Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total.
+
+python main.py "¿Cuánto gastó Ana López desde la Navidad pasada?" --modo openai --thread alcance-2
+Modo: openai · Hilo: alcance-2
+supervisor      Paso 1. Siguiente intervención: investigador.
+investigador    Tu consulta pide un período de tiempo, que todavía no resuelvo. Puedo informar, para un cliente: total gastado, ticket promedio, porcentaje del último pedido válido y su producto más caro.
+supervisor      Paso 2. Siguiente intervención: aclarar.
+sintesis        Respuesta preparada.
+Tu consulta pide un período de tiempo, que todavía no resuelvo. Puedo informar, para un cliente: total gastado, ticket promedio, porcentaje del último pedido válido y su producto más caro.

@@ -18,12 +18,19 @@ class Decision(Contrato):
     razon: str
 
 
+# Pedidos que el informe todavía no resuelve.
+Alcance = Literal["periodo", "comparacion", "varios_clientes", "ranking", "mas_barato",
+                  "pedido_puntual", "incluir_cancelados"]
+
+
 class Consulta(Contrato):
     """Nombre o ID explícito del cliente. Si es una continuación se usa el ID anterior."""
     nombre: str | None
     cliente_id: int | None
     continuacion: bool
     producto: bool  # ¿Consultar también el producto más caro del último pedido válido?
+    # Sin valor por defecto, como los demás: la salida estructurada estricta pide todos los campos.
+    fuera_de_alcance: Alcance | None
 
 
 class Pedido(Contrato):

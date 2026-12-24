@@ -11,7 +11,8 @@ from graph import construir, entrada
 async def test_salida_estructurada_del_proveedor():
     respuestas = iter([
         # El supervisor solo consulta al modelo cuando hay una decisión real (tras validar).
-        ("Consulta", {"nombre": "Ana López", "cliente_id": None, "continuacion": False, "producto": False}),
+        ("Consulta", {"nombre": "Ana López", "cliente_id": None, "continuacion": False, "producto": False,
+                      "fuera_de_alcance": None}),
         ("PlanAnalisis", {"operacion": "resumen"}),
         ("Decision", {"siguiente": "finalizar", "razon": "El informe validado responde la pregunta."}),
     ])
