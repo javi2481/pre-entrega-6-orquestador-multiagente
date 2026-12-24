@@ -367,3 +367,14 @@ async def test_con_llm_el_modelo_detecta_un_periodo_sin_palabras_clave():
     modelo = LLMQueInterpreta(consulta_de("Ana López", fuera_de_alcance="periodo"))
     r = await construir(modelo).ainvoke(entrada("¿Cuánto gastó Ana López desde la Navidad pasada?"))
     assert "período" in r["respuesta"] and not r["analisis"] and not r["validado"]
+
+
+async def test_el_supervisor_le_indica_al_llm_la_etapa_del_flujo():
+    etapas = []
+    def elige(s):
+        etapas.append(s["etapa"])
+        if s["etapa"] == "calculo":
+            return "investigador", "Necesito los artículos antes de calcular."
+        return s["rutas_permitidas"][0], "ok"
+    await construir(modelo_que_decide(elige, producto=True)).ainvoke(entrada("producto más caro del cliente 102"))
+    assert etapas == ["inicio", "calculo", "cierre"]
