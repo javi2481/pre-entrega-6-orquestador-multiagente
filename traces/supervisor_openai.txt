@@ -1,0 +1,32 @@
+python main.py "Informe de Ana López" --modo openai --thread supervisor-1
+Modo: openai · Hilo: supervisor-1
+supervisor      Paso 1. El supervisor eligió investigador: Es necesario investigar primero para identificar al cliente y sus pedidos antes de proceder con el informe.
+investigador    Encontré 3 pedidos para Ana López.
+supervisor      Paso 2. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 3. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 4. El supervisor eligió finalizar: El informe ya está validado y contiene la información solicitada sobre los pedidos de Ana López.
+sintesis        Respuesta preparada.
+Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total.
+
+python main.py "Producto más caro del último pedido de Ana López" --modo openai --thread supervisor-2
+Modo: openai · Hilo: supervisor-2
+supervisor      Paso 1. El supervisor eligió investigador: Es necesario buscar al cliente y sus pedidos antes de responder sobre el producto más caro.
+investigador    Encontré 3 pedidos para Ana López.
+supervisor      Paso 2. El supervisor eligió investigador: Es necesario buscar el detalle de artículos del último pedido de Ana antes de calcular las métricas.
+investigador    Consulté los artículos del pedido 1003.
+supervisor      Paso 3. Siguiente intervención: analista.
+analista        Calculé el resumen excluyendo cancelaciones.
+supervisor      Paso 4. Siguiente intervención: validar.
+validar         Pedidos e importes verificados.
+supervisor      Paso 5. El supervisor eligió finalizar: La pregunta está respondida en el informe validado ya que incluye el producto más caro del último pedido válido.
+sintesis        Respuesta preparada.
+Ana López · Pedidos válidos: 3. Total: $14.500,00. Ticket promedio: $4.833,33. Último válido: #1003 por $7.000,00. Representa el 48,28 % del total. Producto más caro de ese pedido: Teclado mecánico ($5.500,00).
+
+python main.py "Hola, ¿qué tiempo hace hoy?" --modo openai --thread supervisor-3
+Modo: openai · Hilo: supervisor-3
+supervisor      Paso 1. El supervisor eligió aclarar: La pregunta no trata sobre las compras de un cliente de la tienda.
+sintesis        Respuesta preparada.
+La pregunta no trata sobre las compras de un cliente de la tienda.
+

@@ -1,21 +1,28 @@
-"""El LLM elige entre las rutas permitidas. Python fija cuáles son seguras en cada estado."""
+"""El LLM elige la ruta en cada paso. Python fija cuáles son seguras y veta las demás."""
 from state import Estado, Ruta
 
 MAX_DECISIONES = 9
 PROMPT = """Sos el supervisor de un informe comercial. Coordinás, no calculás.
 Recibís la pregunta del usuario, el estado del trabajo y las rutas permitidas.
 Elegí UNA ruta de las permitidas y explicá en una frase por qué.
-- investigador: pedir el detalle de artículos del último pedido. Solo si el usuario pregunta
-  por un producto o artículo y ese detalle todavía no se consultó.
-- analista: calcular las métricas.
-- finalizar: es la opción por defecto. Elegila cuando lo que se preguntó figura en
+El flujo normal es investigador → analista → validar → finalizar. Seguilo salvo que tengas
+un motivo claro para otra ruta.
+- investigador: al principio, buscar al cliente y sus pedidos. Más adelante, pedir el detalle
+  de artículos del último pedido, solo si el usuario pregunta por un producto o artículo y ese
+  detalle todavía no se consultó.
+- analista: calcular las métricas con los pedidos encontrados.
+- validar: verificar las métricas contra los pedidos. Es obligatorio antes de finalizar.
+- finalizar: cerrar con el informe validado. Elegila cuando lo que se preguntó figura en
   el_informe_incluye, o cuando la pregunta es general (informe, cuánto gastó, ticket promedio,
   porcentaje, última compra). Si pedidos_validos es 0, el informe ya explica que no hay
   pedidos: también es una respuesta completa.
-- aclarar: SOLO si la pregunta pide un dato que no está en el_informe_incluye, por ejemplo otro
-  período, comparar clientes, un ranking, un pedido puntual, cantidades de un producto, el
-  producto más barato o datos de contacto. En razon escribí, para el usuario, una frase breve
-  con la parte de la pregunta que el informe no responde. El informe se muestra igual.
+- aclarar: cortar y explicarle al usuario qué falta. En razon escribí, para el usuario, una
+  frase breve. Usala en dos casos:
+  * Antes de identificar al cliente, solo si la pregunta no trata sobre las compras de un
+    cliente de la tienda (un saludo u otro tema).
+  * Con el informe validado, si la pregunta pide un dato que no está en el_informe_incluye,
+    por ejemplo otro período, comparar clientes, un ranking, un pedido puntual, cantidades de
+    un producto, el producto más barato o datos de contacto. El informe se muestra igual.
 Nunca elijas una ruta que no figure en rutas_permitidas."""
 
 
@@ -51,7 +58,7 @@ def falta_detalle(s: Estado) -> bool:
 
 
 def rutas_permitidas(s: Estado) -> list[Ruta]:
-    """Rutas seguras ahora. Nunca incluye finalizar sin validación. Con una sola, no se consulta al LLM."""
+    """Rutas seguras ahora. Nunca incluye finalizar sin validación. Con una sola (una corrección), no se consulta al LLM."""
     base = ruta_local(s)
     if base == "aclarar":
         return ["aclarar"]
@@ -63,6 +70,16 @@ def rutas_permitidas(s: Estado) -> list[Ruta]:
             permitidas.append("investigador")
         return permitidas
 
+    if s["correccion"]:
+        # La validación o el analista pidieron corregir: eso lo decide el código, no el modelo.
+        return [base]
+
+    if not s["investigacion"]:
+        # Al inicio el modelo decide si la pregunta es sobre la tienda o hay que aclarar.
+        return ["investigador", "aclarar"]
+
+    # Pasos intermedios: calcular y validar los fija el código. Ofrecer "aclarar" acá llevó a
+    # gpt-4o-mini a cortar informes válidos porque todavía no había métricas (ver README).
     permitidas = [base]
     if base == "analista" and s["consulta"]["producto"] and falta_detalle(s):
         # Puede pedir el detalle antes de calcular, en vez de esperar a que lo pida el analista.

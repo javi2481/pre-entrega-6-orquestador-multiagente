@@ -193,13 +193,40 @@ async def nodos_de(pregunta, modelo):
     return [next(iter(p)) async for p in construir(modelo).astream(entrada(pregunta), stream_mode="updates")]
 
 
-async def test_el_llm_solo_se_consulta_cuando_hay_una_decision_real():
+async def test_el_llm_decide_al_inicio_y_al_cierre():
     consultas = []
     def elige(s):
         consultas.append(s["rutas_permitidas"])
         return s["rutas_permitidas"][0], "ok"
     await construir(modelo_que_decide(elige)).ainvoke(entrada("cliente 102"))
-    assert consultas == [["finalizar", "aclarar", "investigador"]]
+    # En los pasos intermedios no hay una decisión real: calcular y validar los fija el código.
+    assert consultas == [["investigador", "aclarar"], ["finalizar", "aclarar", "investigador"]]
+
+
+async def test_el_llm_aclara_antes_de_investigar_sin_consultar_la_base():
+    razon = "Preguntá por las compras de un cliente de la tienda."
+    def elige(s):
+        return ("aclarar", razon) if not s["cliente_identificado"] else (s["rutas_permitidas"][0], "ok")
+    modelo = modelo_que_decide(elige)
+    assert await nodos_de("¿Qué tiempo hace hoy?", modelo) == ["supervisor", "sintesis"]
+    r = await construir(modelo).ainvoke(entrada("¿Qué tiempo hace hoy?"))
+    assert r["respuesta"] == razon and not r["investigacion"]
+
+
+async def test_las_correcciones_de_la_validacion_no_se_consultan_al_llm():
+    async def fallo_unico(s, planificador=None):
+        salida = await analizar(s)
+        if not s["correccion"]:
+            salida["analisis"]["total"] += 15000
+        return salida
+    consultas = []
+    def elige(s):
+        consultas.append(s["rutas_permitidas"])
+        return s["rutas_permitidas"][0], "ok"
+    r = await construir(modelo_que_decide(elige), analista=fallo_unico).ainvoke(entrada("cliente 102"))
+    # La validación pidió recalcular: ese paso lo decide el código, sin consultar al LLM.
+    assert r["validado"] and r["pasos"] == 6
+    assert consultas == [["investigador", "aclarar"], ["finalizar", "aclarar", "investigador"]]
 
 
 async def test_el_llm_decide_aclarar_aunque_el_informe_este_validado():

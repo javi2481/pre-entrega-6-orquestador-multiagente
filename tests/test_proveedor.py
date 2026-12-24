@@ -10,7 +10,8 @@ from graph import construir, entrada
 @pytest.mark.asyncio
 async def test_salida_estructurada_del_proveedor():
     respuestas = iter([
-        # El supervisor solo consulta al modelo cuando hay una decisión real (tras validar).
+        # El supervisor decide al inicio y al cierre. Los especialistas, cuando les toca.
+        ("Decision", {"siguiente": "investigador", "razon": "Hay que buscar al cliente."}),
         ("Consulta", {"nombre": "Ana López", "cliente_id": None, "continuacion": False, "producto": False,
                       "fuera_de_alcance": None}),
         ("PlanAnalisis", {"operacion": "resumen"}),
@@ -33,5 +34,5 @@ async def test_salida_estructurada_del_proveedor():
         modelo = ChatOpenAI(model="gpt-4.1-mini", api_key="simulada", http_async_client=http,
                             base_url="https://ejemplo.invalid/v1", max_retries=0)
         resultado = await construir(modelo).ainvoke(entrada("Informe de Ana López"))
-    assert llamados == ["Consulta", "PlanAnalisis", "Decision"]
+    assert llamados == ["Decision", "Consulta", "PlanAnalisis", "Decision"]
     assert resultado["validado"] and resultado["analisis"]["total"] == 14500
