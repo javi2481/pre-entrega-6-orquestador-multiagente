@@ -1,6 +1,10 @@
 """Grafo común a las entregas 6 y 7. La memoria y la aprobación se inyectan."""
+import sqlite3
 from functools import partial
-from langchain_core.messages import HumanMessage, RemoveMessage
+
+import anthropic
+import openai
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from pydantic import ValidationError
@@ -13,10 +17,37 @@ from supervisor import supervisar, enrutar
 from validation import cerrar, validar
 
 
+def mensaje_de_error(exc: Exception) -> str:
+    """Texto para el usuario. Nunca incluye el detalle técnico del error."""
+    if isinstance(exc, sqlite3.Error):
+        causa = "no pude leer la base de datos de la tienda."
+    elif isinstance(exc, (openai.APIError, anthropic.APIError, ValidationError, OutputParserException)):
+        causa = "el modelo de lenguaje no respondió o devolvió una respuesta inválida."
+    else:
+        causa = "ocurrió un error inesperado."
+    return f"No pude completar el informe: {causa} Intentá de nuevo en unos minutos."
+
+
+def resultado_de_error(agente: str, exc: Exception) -> dict:
+    """Lo que devuelve un nodo que falló. Los reintentos ya se agotaron en estructurado()."""
+    mensaje = mensaje_de_error(exc)
+    motivo = f"Falló {agente}: {type(exc).__name__}."
+    if agente == "sintesis":
+        # Es el último nodo: la respuesta se arma acá.
+        return {"respuesta": mensaje, "messages": [AIMessage(content=mensaje)],
+                "anterior": None, "motivo": motivo}
+    # El supervisor va directo a la síntesis. Los especialistas vuelven al supervisor, que ve la aclaración.
+    return {"aclaracion": mensaje, "siguiente": "aclarar", "motivo": motivo}
+
+
 def con_registro(agente: str, nodo):
-    """Devuelve un nodo que hace lo mismo que `nodo` y además anota qué aportó en `contribuciones`."""
+    """Devuelve un nodo que hace lo mismo que `nodo`, anota qué aportó en `contribuciones`
+    y, si falla, devuelve un mensaje claro en vez de cortar el grafo."""
     async def nodo_con_registro(s):
-        resultado = await nodo(s)
+        try:
+            resultado = await nodo(s)
+        except Exception as exc:
+            resultado = resultado_de_error(agente, exc)
 
         # Qué aportó este agente: la respuesta final, o su motivo, o su aclaración.
         if resultado.get("respuesta"):

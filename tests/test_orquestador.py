@@ -259,3 +259,50 @@ async def test_demo_ambiguedad(capsys):
     eventos = await mostrar("¿Cuánto pidió García?")
     assert "analista" not in eventos
     assert "Marta García" in capsys.readouterr().out
+
+
+# ---------- Errores que no se resuelven reintentando ----------
+
+async def test_si_falla_sqlite_el_usuario_recibe_un_mensaje_claro(monkeypatch):
+    import sqlite3
+    import tools.research
+
+    def sin_base(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(tools.research, "conectar", sin_base)
+
+    r = await construir().ainvoke(entrada("Informe de Ana López"))
+    assert "base de datos" in r["respuesta"]
+    assert "locked" not in r["respuesta"]
+    assert not r["validado"] and r["anterior"] is None
+
+
+class LLMCaido:
+    """SIMULACIÓN de un proveedor que rechaza la clave: el error no se arregla reintentando."""
+
+    def with_structured_output(self, esquema):
+        def falla(mensajes):
+            import httpx
+            import openai
+            respuesta = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com"))
+            raise openai.AuthenticationError("Incorrect API key", response=respuesta, body=None)
+        return RunnableLambda(falla)
+
+
+async def test_si_el_llm_sigue_fallando_el_usuario_recibe_un_mensaje_claro():
+    r = await construir(LLMCaido()).ainvoke(entrada("cliente 102"))
+    assert "modelo de lenguaje" in r["respuesta"]
+    assert "API key" not in r["respuesta"]
+    assert not r["validado"]
+
+
+async def test_si_falla_la_sintesis_igual_hay_respuesta(monkeypatch):
+    import validation
+
+    def roto(s):
+        raise KeyError("cliente")
+    monkeypatch.setattr(validation, "informe", roto)
+
+    r = await construir().ainvoke(entrada("Informe de Ana López"))
+    assert r["respuesta"].startswith("No pude completar")
+    assert r["contribuciones"][-1]["agente"] == "sintesis"

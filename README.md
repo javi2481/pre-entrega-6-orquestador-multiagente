@@ -62,6 +62,8 @@ Elegí la jerarquía porque el cálculo depende de los pedidos recuperados y nec
 
 Si el analista incluye un pedido cancelado, la validación pide recalcular. Si falta el detalle, el supervisor devuelve la tarea al investigador. Si hubo dos coincidencias de apellido, se pide aclaración y se puede responder con el nombre completo. Si el error persiste, el sistema corta después de nueve decisiones. El límite global de 32 pasos queda como segunda protección.
 
+Si una herramienta o el modelo fallan y los reintentos no alcanzan, el grafo no se corta. Cada nodo está envuelto en `con_registro` ([graph.py](graph.py)), que captura la excepción y devuelve un mensaje claro: no se pudo leer la base de datos, el modelo no respondió o hubo un error inesperado. El detalle técnico no llega al usuario: queda en el `motivo` de la traza. Un especialista que falla vuelve al supervisor con una aclaración, y el supervisor la envía a la síntesis. Si falla la síntesis, la respuesta se arma en el mismo nodo.
+
 Los datos de la tienda son ficticios. El total suma pedidos no cancelados, incluidos pendientes y en camino. Es el importe pedido, no una prueba de pago. En cada turno se reinician los resultados y los mensajes intermedios. Solo se conserva el último ID identificado con éxito. Las herramientas se invocan dentro de los especialistas para evitar que queden llamadas sin respuesta en el siguiente turno.
 
 ## Qué se comprobó
