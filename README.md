@@ -64,6 +64,8 @@ El informe cubre todo el historial de un cliente. Los períodos, las comparacion
 
 Antes lo decidía el modelo. El 28 de diciembre de 2026, con `gpt-4o-mini` y el commit `982c452`, "¿Cuánto pidió Lucía Fernández?" se rechazó 8 de 10 veces: 7 como un pedido puntual y 1 como un período. Es una pregunta válida, y la respuesta correcta es que no tiene pedidos válidos. En la PE7, que tenía el mismo problema, aclarar el prompt no alcanzó: siguió fallando 7 de 10 veces.
 
+Con el alcance en el código, la misma pregunta y el mismo modelo dieron 0 rechazos en 10 corridas, todas con la respuesta correcta. En 1 de las 10 el supervisor antepuso un aviso innecesario ("El informe no incluye detalles sobre los pedidos específicos de Lucía Fernández") al informe correcto. Es una sola pregunta: no mide el resto de las consultas.
+
 La lista de períodos no incluye "hoy", para que "Informe de Ana López al día de hoy" se responda.
 
 **Límite conocido.** Las palabras clave no reconocen todas las formas de pedir algo fuera de alcance. "¿Cuánto gastó Ana López desde la Navidad pasada?" o "¿Cuánto gastó Ana López hoy?" pasan el filtro, y el informe trae el total de todo el historial. Con LLM, el supervisor puede advertirlo al cierre, pero no está garantizado. En modo local no hay aviso.
