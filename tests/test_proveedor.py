@@ -12,8 +12,7 @@ async def test_salida_estructurada_del_proveedor():
     respuestas = iter([
         # El supervisor decide al inicio y al cierre. Los especialistas, cuando les toca.
         ("Decision", {"siguiente": "investigador", "razon": "Hay que buscar al cliente."}),
-        ("Consulta", {"nombre": "Ana López", "cliente_id": None, "continuacion": False, "producto": False,
-                      "fuera_de_alcance": None}),
+        ("Consulta", {"nombre": "Ana López", "cliente_id": None, "continuacion": False, "producto": False}),
         # El investigador pide las herramientas con tool calling nativo.
         ("herramientas", [("buscar_cliente", {"nombre": "Ana López"})]),
         ("herramientas", [("buscar_pedidos", {"cliente_id": 102})]),

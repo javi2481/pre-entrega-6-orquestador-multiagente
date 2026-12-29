@@ -94,8 +94,7 @@ async def test_modelo_estructurado_no_puede_saltar_validacion():
                 if esquema is Decision:
                     return Decision(siguiente="finalizar", razon="prueba")
                 if esquema is Consulta:
-                    return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=False,
-                                    fuera_de_alcance=None)
+                    return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=False)
                 return esquema(operacion="resumen")
             return RunnableLambda(responder)
 
@@ -196,8 +195,7 @@ class LLMFalso:
             ruta, razon = self.elige(situacion)
             return Decision(siguiente=ruta, razon=razon)
         if esquema is Consulta:
-            return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=self.producto,
-                            fuera_de_alcance=None)
+            return Consulta(cliente_id=102, nombre=None, continuacion=False, producto=self.producto)
         if self.producto:
             return esquema(operacion="pedir_detalle")
         return esquema(operacion="resumen")
@@ -358,7 +356,7 @@ async def test_si_falla_la_sintesis_igual_hay_respuesta(monkeypatch):
     assert r["contribuciones"][-1]["agente"] == "sintesis"
 
 
-# ---------- Alcance: con LLM lo interpreta el modelo ----------
+# ---------- Alcance: lo decide el código, con y sin LLM ----------
 
 class LLMQueInterpreta(LLMFalso):
     """SIMULACIÓN: el extractor devuelve la consulta indicada y el supervisor finaliza."""
@@ -374,9 +372,8 @@ class LLMQueInterpreta(LLMFalso):
         return super().responder(esquema, mensajes)
 
 
-def consulta_de(nombre, fuera_de_alcance=None):
-    return Consulta(nombre=nombre, cliente_id=None, continuacion=False, producto=False,
-                    fuera_de_alcance=fuera_de_alcance)
+def consulta_de(nombre):
+    return Consulta(nombre=nombre, cliente_id=None, continuacion=False, producto=False)
 
 
 async def test_con_llm_al_dia_de_hoy_no_se_rechaza_como_periodo():
@@ -385,9 +382,15 @@ async def test_con_llm_al_dia_de_hoy_no_se_rechaza_como_periodo():
     assert r["validado"] and r["analisis"]["total"] == 14500
 
 
-async def test_con_llm_el_modelo_detecta_un_periodo_sin_palabras_clave():
-    modelo = LLMQueInterpreta(consulta_de("Ana López", fuera_de_alcance="periodo"))
-    r = await construir(modelo).ainvoke(entrada("¿Cuánto gastó Ana López desde la Navidad pasada?"))
+async def test_sin_llm_al_dia_de_hoy_no_se_rechaza_como_periodo():
+    r = await construir().ainvoke(entrada("Informe de Ana López al día de hoy"))
+    assert r["validado"] and r["analisis"]["total"] == 14500
+
+
+async def test_con_llm_el_alcance_lo_decide_el_codigo():
+    # El modelo no marca el período: el límite lo ponen las palabras clave.
+    modelo = LLMQueInterpreta(consulta_de("Ana López"))
+    r = await construir(modelo).ainvoke(entrada("¿Cuánto gastó Ana López en marzo?"))
     assert "período" in r["respuesta"] and not r["analisis"] and not r["validado"]
 
 

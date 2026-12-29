@@ -1,26 +1,13 @@
 """Investigador. Busca al cliente y sus pedidos con las herramientas de lectura de SQLite."""
 import json
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
-from state import Alcance, Consulta, Estado, Investigacion
+from state import Consulta, Estado, Investigacion
 from tools.research import buscar_cliente, buscar_pedidos, detalle_pedido, sin_acentos
 
 PROMPT = """Sos el investigador de una tienda. Extraé nombre o identificador de cliente
 solo si figura en la pregunta. No inventes IDs. Indicá continuacion si hace referencia
 al cliente previo sin nombrarlo. Marcá producto si pide el producto más caro del
-último pedido válido. No calcules importes ni decidas a qué nodo ir.
-
-El informe solo cubre, para un cliente, todo su historial: total gastado, ticket promedio,
-porcentaje del último pedido válido y su producto más caro. Completá fuera_de_alcance si la
-pregunta pide otra cosa:
-- periodo: un rango de fechas, un mes, un año o "desde/hasta" una fecha pasada.
-- comparacion: comparar clientes entre sí.
-- varios_clientes: más de un cliente.
-- ranking: un ranking o todos los clientes.
-- mas_barato: el producto más barato o el menor precio.
-- pedido_puntual: un pedido que no es el último (por número u orden).
-- incluir_cancelados: sumar los pedidos cancelados al total.
-Referirse al presente ("al día de hoy", "hasta ahora", "actual") NO es un período: es el
-informe normal. Si la pregunta se puede responder con el informe, dejá fuera_de_alcance en null."""
+último pedido válido. No calcules importes ni decidas a qué nodo ir."""
 
 # Nombres que reconoce el modo local (los clientes de ejemplo). Los más largos van primero.
 NOMBRES = ["ana lopez", "carlos garcia", "marta garcia", "juan perez", "lucia fernandez",
@@ -89,15 +76,14 @@ def consulta_local(texto: str) -> Consulta:
     return Consulta(nombre=buscar_nombre(palabras),
                     cliente_id=ids[0] if ids else None,
                     continuacion=es_continuacion(palabras),
-                    producto=pide_producto(palabras),
-                    fuera_de_alcance=alcance_local(palabras))
+                    producto=pide_producto(palabras))
 
 
 # ---------- Consultas que el sistema todavía no resuelve ----------
 
 def pide_periodo(palabras: list[str]) -> bool:
     periodos = MESES + ["mes", "meses", "semana", "semanas", "trimestre", "semestre",
-                        "anio", "anios", "ano", "hoy", "ayer"]
+                        "anio", "anios", "ano", "ayer"]
     for palabra in palabras:
         if palabra in periodos:
             return True
@@ -167,36 +153,29 @@ def pide_incluir_cancelados(palabras: list[str]) -> bool:
     return hay_cancelados and pide_incluir
 
 
-def alcance_local(palabras: list[str]) -> Alcance | None:
-    """Modo sin LLM: detecta por palabras clave lo que el sistema no resuelve. Si no, None."""
+def fuera_de_alcance(texto: str) -> str | None:
+    """Si la pregunta pide algo que el sistema no resuelve, devuelve el aviso. Si no, None."""
+    palabras = separar_palabras(texto)
+
+    motivo = None
     if pide_periodo(palabras):
-        return "periodo"
-    if pide_comparar(palabras):
-        return "comparacion"
-    if menciona_varios_clientes(palabras):
-        return "varios_clientes"
-    if pide_ranking(palabras):
-        return "ranking"
-    if pide_mas_barato(palabras):
-        return "mas_barato"
-    if pide_pedido_puntual(palabras):
-        return "pedido_puntual"
-    if pide_incluir_cancelados(palabras):
-        return "incluir_cancelados"
-    return None
+        motivo = "un período de tiempo"
+    elif pide_comparar(palabras):
+        motivo = "una comparación entre clientes"
+    elif menciona_varios_clientes(palabras):
+        motivo = "más de un cliente"
+    elif pide_ranking(palabras):
+        motivo = "un ranking o todos los clientes"
+    elif pide_mas_barato(palabras):
+        motivo = "el producto más barato o el menor precio"
+    elif pide_pedido_puntual(palabras):
+        motivo = "un pedido puntual"
+    elif pide_incluir_cancelados(palabras):
+        motivo = "los pedidos cancelados en el total"
 
-
-MOTIVOS = {"periodo": "un período de tiempo",
-           "comparacion": "una comparación entre clientes",
-           "varios_clientes": "más de un cliente",
-           "ranking": "un ranking o todos los clientes",
-           "mas_barato": "el producto más barato o el menor precio",
-           "pedido_puntual": "un pedido puntual",
-           "incluir_cancelados": "los pedidos cancelados en el total"}
-
-
-def aviso_fuera_de_alcance(alcance: Alcance) -> str:
-    return f"Tu consulta pide {MOTIVOS[alcance]}, que todavía no resuelvo. {SOPORTADO}"
+    if motivo is None:
+        return None
+    return f"Tu consulta pide {motivo}, que todavía no resuelvo. {SOPORTADO}"
 
 
 # ---------- Pasos del investigador ----------
@@ -365,15 +344,16 @@ async def investigar(s: Estado, extractor=None, agente=None) -> dict:
         return await buscar_detalle(s)
 
     pregunta = s["pregunta"]
-    # Con LLM, el modelo interpreta la pregunta y decide si está en alcance. Sin LLM, las reglas locales.
+    # El alcance lo decide el código también con LLM: gpt-4o-mini rechazaba preguntas válidas.
+    aviso = fuera_de_alcance(pregunta)
+    if aviso:
+        return {"aclaracion": aviso}
+
+    # Con LLM, el modelo interpreta la pregunta. Sin LLM, las reglas locales.
     if extractor is not None:
         q = await extractor.ainvoke([("system", PROMPT), ("human", pregunta)])
     else:
         q = consulta_local(pregunta)
-
-    # Si el modelo se equivoca acá, el usuario recibe un aviso, nunca cifras sin validar.
-    if q.fuera_de_alcance:
-        return {"aclaracion": aviso_fuera_de_alcance(q.fuera_de_alcance)}
 
     # Con LLM, el modelo elige qué herramientas usar. Sin LLM, el código las llama en orden fijo.
     if agente is not None:
