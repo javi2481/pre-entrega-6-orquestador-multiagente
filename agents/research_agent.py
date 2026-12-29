@@ -81,10 +81,17 @@ def consulta_local(texto: str) -> Consulta:
 
 # ---------- Consultas que el sistema todavía no resuelve ----------
 
+# Frases con palabras de la lista de períodos que no piden un período.
+NO_SON_PERIODO = ["al dia de hoy", "hasta el dia de hoy", "hasta hoy", "buenos dias", "desde ya"]
+
+
 def pide_periodo(palabras: list[str]) -> bool:
     periodos = MESES + ["mes", "meses", "semana", "semanas", "trimestre", "semestre",
-                        "anio", "anios", "ano", "ayer"]
-    for palabra in palabras:
+                        "anio", "anios", "ano", "ayer", "hoy", "dias", "desde"]
+    frase = " ".join(palabras)
+    for permitida in NO_SON_PERIODO:
+        frase = frase.replace(permitida, "")
+    for palabra in frase.split():
         if palabra in periodos:
             return True
         if len(palabra) == 4 and palabra.isdigit() and palabra.startswith("20"):  # un año: 2026

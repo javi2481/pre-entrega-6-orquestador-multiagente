@@ -66,9 +66,9 @@ Antes lo decidía el modelo. El 28 de diciembre de 2026, con `gpt-4o-mini` y el 
 
 Con el alcance en el código, la misma pregunta y el mismo modelo dieron 0 rechazos en 10 corridas, todas con la respuesta correcta. En 1 de las 10 el supervisor antepuso un aviso innecesario ("El informe no incluye detalles sobre los pedidos específicos de Lucía Fernández") al informe correcto. Es una sola pregunta: no mide el resto de las consultas.
 
-La lista de períodos no incluye "hoy", para que "Informe de Ana López al día de hoy" se responda.
+"Hoy", "días" y "desde" cuentan como período, salvo en frases que no piden uno: "Informe de Ana López al día de hoy" se responde y "¿Cuánto gastó Ana López hoy?" se rechaza.
 
-**Límite conocido.** Las palabras clave no reconocen todas las formas de pedir algo fuera de alcance. "¿Cuánto gastó Ana López desde la Navidad pasada?" o "¿Cuánto gastó Ana López hoy?" pasan el filtro, y el informe trae el total de todo el historial. Con LLM, el supervisor puede advertirlo al cierre, pero no está garantizado. En modo local no hay aviso.
+**Límite conocido.** Las palabras clave no reconocen todas las formas de pedir algo fuera de alcance. "¿Cuánto gastó Ana López este verano?" o "¿Qué compró Ana López en la orden 1002?" pasan el filtro, y el informe trae el total de todo el historial. Con LLM, el supervisor puede advertirlo al cierre, pero no está garantizado. En modo local no hay aviso.
 
 ### Cómo se resuelven los conflictos
 

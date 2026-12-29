@@ -136,6 +136,10 @@ async def test_analisis_incompleto_persistente_corta():
 
 @pytest.mark.parametrize("pregunta,motivo", [
     ("¿Cuánto gastó Ana López en octubre?", "período"),
+    ("¿Cuánto gastó Ana López hoy?", "período"),
+    ("¿Cuánto gastó Ana López el día de hoy?", "período"),
+    ("¿Cuánto gastó Ana López desde la Navidad pasada?", "período"),
+    ("¿Cuánto gastó Ana López en los últimos 30 días?", "período"),
     ("Comparame lo que gastó Ana López con Carlos García", "comparación"),
     ("¿Cuál es el producto más barato del último pedido de Ana López?", "más barato"),
     ("cliente 102 y cliente 103", "más de un cliente"),
@@ -145,6 +149,17 @@ async def test_analisis_incompleto_persistente_corta():
 async def test_avisa_si_esta_fuera_de_alcance(pregunta, motivo):
     r = await construir().ainvoke(entrada(pregunta))
     assert motivo in r["respuesta"] and not r["analisis"] and not r["validado"]
+
+
+@pytest.mark.parametrize("pregunta", [
+    "¿Cuánto gastó Ana López hasta hoy?",
+    "¿Cuánto gastó Ana López hasta el día de hoy?",
+    "Buenos días, informe de Ana López",
+    "Informe de Ana López. Desde ya, gracias",
+])
+async def test_no_confunde_con_un_periodo(pregunta):
+    r = await construir().ainvoke(entrada(pregunta))
+    assert r["validado"] and r["analisis"]["total"] == 14500
 
 
 async def test_contribuciones_registran_quien_aporto_que():
