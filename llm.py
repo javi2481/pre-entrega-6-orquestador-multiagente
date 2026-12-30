@@ -2,7 +2,7 @@
 
 Lee:  LLM_PROVIDER, <PROVIDER>_API_KEY, <PROVIDER>_MODEL y las opcionales del .env
 Deja: un ChatOpenAI o ChatAnthropic listo para bind_tools()
-Lo usa graph.py. Adaptado de la pre-entrega 2 (technical-entity-pipeline).
+Lo usa graph.py. Adaptado de la pre-entrega 2 (pre-entrega-2-extraccion-entidades).
 
 Los reintentos no los hace el SDK (max_retries=0) sino el agente, con
 .with_retry(retry_if_exception_type=TRANSIENT_ERRORS): asi se reintenta solo
