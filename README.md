@@ -25,7 +25,7 @@ python main.py "¿Y el producto más caro del último pedido?" --thread ana --mo
 python -m pytest -q
 ```
 
-El primer arranque crea una tienda de ejemplo en `data/tienda.db`. La memoria queda en `checkpoints.db`. Para ejecutar el notebook en VS Code o Jupyter, elegí el intérprete del entorno y ejecutá las celdas en orden. Las salidas incluidas corresponden al modo local.
+El primer arranque crea una tienda de ejemplo en `data/tienda.db`. La memoria queda en `checkpoints.db`. Para ejecutar el notebook en VS Code o Jupyter, elegí el intérprete del entorno y ejecutá las celdas en orden. Las salidas de las secciones 1 a 6 corresponden al modo local y las de la sección 7, a una corrida con `gpt-4o-mini`.
 
 ### Dos formas de tomar decisiones
 
@@ -88,7 +88,7 @@ Los datos de la tienda son ficticios. El total suma pedidos no cancelados, inclu
 | Lucía Fernández | Sin promedio ni porcentaje |
 | Cliente 999 | Explica que el cliente no existe |
 
-El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. Las salidas del notebook y `traces/dos_procesos.txt` se obtuvieron en modo local. `traces/dos_procesos_openai.txt` es una corrida real con `gpt-4o-mini` en dos procesos separados, con el mismo hilo. En ella el supervisor explica cada decisión del modelo. Por ejemplo, pide el detalle de artículos antes de calcular y cierra cuando el informe ya incluye lo preguntado. Es una corrida por escenario, no una medición estadística.
+El notebook registra eventos observables de cada nodo. La prueba de persistencia arranca dos procesos distintos. Las secciones 1 a 6 del notebook y `traces/dos_procesos.txt` se obtuvieron en modo local. La sección 7 del notebook es una corrida real con `gpt-4o-mini`. `traces/dos_procesos_openai.txt` es una corrida real con `gpt-4o-mini` en dos procesos separados, con el mismo hilo. En ella el supervisor explica cada decisión del modelo. Por ejemplo, pide el detalle de artículos antes de calcular y cierra cuando el informe ya incluye lo preguntado. Es una corrida por escenario, no una medición estadística.
 
 ## Verificación manual con OpenAI en GitHub
 
