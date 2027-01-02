@@ -9,7 +9,9 @@ from graph import construir, entrada, config, modelo_configurado
 import seed_db
 
 
-async def ejecutar(pregunta: str, hilo: str, modo: str):
+async def ejecutar(pregunta: str, hilo: str, modo: str) -> int:
+    """Muestra cada paso. Devuelve el código de salida: 0 si funcionó, 1 si falló algún nodo."""
+    codigo = 0
     if not seed_db.DB_PATH.exists():
         seed_db.create_database(seed_db.DB_PATH)
     async with AsyncSqliteSaver.from_conn_string(os.getenv("MEMORIA_DB", "checkpoints.db")) as db:
@@ -18,8 +20,11 @@ async def ejecutar(pregunta: str, hilo: str, modo: str):
         async for paso in app.astream(entrada(pregunta), config(hilo), stream_mode="updates"):
             for nodo, cambio in paso.items():
                 print(f"{nodo:15} {cambio.get('motivo') or cambio.get('aclaracion', '')}")
+                if (cambio.get("motivo") or "").startswith("Falló "):  # ver resultado_de_error
+                    codigo = 1
                 if cambio.get("respuesta"):
                     print(cambio["respuesta"])
+    return codigo
 
 
 if __name__ == "__main__":
@@ -31,7 +36,7 @@ if __name__ == "__main__":
                         default=os.getenv("LLM_PROVIDER", "local"))
     args = parser.parse_args()
     try:
-        asyncio.run(ejecutar(args.pregunta, args.thread, args.modo))
+        raise SystemExit(asyncio.run(ejecutar(args.pregunta, args.thread, args.modo)))
     except GraphRecursionError:
         raise SystemExit("Se alcanzó el límite. El próximo turno se inicia limpio.")
     except ValueError as exc:

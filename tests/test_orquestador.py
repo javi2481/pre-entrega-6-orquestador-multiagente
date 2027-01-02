@@ -356,7 +356,16 @@ async def test_si_el_llm_sigue_fallando_el_usuario_recibe_un_mensaje_claro():
     r = await construir(LLMCaido()).ainvoke(entrada("cliente 102"))
     assert "modelo de lenguaje" in r["respuesta"]
     assert "API key" not in r["respuesta"]
+    assert "minutos" not in r["respuesta"]  # una clave rechazada no se arregla esperando
     assert not r["validado"]
+
+
+@pytest.mark.parametrize("modelo,codigo", [(None, 0), (LLMCaido(), 1)])
+async def test_el_codigo_de_salida_indica_si_fallo(modelo, codigo, tmp_path, monkeypatch):
+    import main
+    monkeypatch.setenv("MEMORIA_DB", str(tmp_path / "hilo.db"))
+    monkeypatch.setattr(main, "modelo_configurado", lambda modo: modelo)
+    assert await main.ejecutar("cliente 102", "hilo", "local") == codigo
 
 
 async def test_si_falla_la_sintesis_igual_hay_respuesta(monkeypatch):
